@@ -4,6 +4,17 @@ Indirect-control RTS in Unity. **Target is PC only (Windows, mouse + keyboard).*
 Don't add touch or joystick support, and don't spend effort on Android/iOS. The player queues tasks (mine, build, haul) and robots with limited battery pull work from per-type queues.
 The goal is to build an escape shuttle before you run out of robots. The repo folder is named "Pathfinding" for historical reasons.
 
+**Current priority: the visual mini-project, #37.** Work through its phases in order before any gameplay or bug work (the robot stall #1
+waits until after):
+1. Visual analysis with a fixed-seed reference set
+2. Land generation
+3. Tile selection and ownership
+4. Shaders
+5. Shadows
+6. Presentation
+
+Judge every visual change against that reference set, and revert to a listed revert point rather than stacking fixes.
+
 **Read `ARCHITECTURE.md` before non-trivial changes.** It covers systems, coordinate spaces, the task pipeline and known issues.
 For anything touching terrain generation, terraforming, the terrain mesh or its shader, read `TERRAIN.md`. It lists the expected behaviour.
 
