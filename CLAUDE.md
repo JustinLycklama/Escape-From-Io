@@ -104,7 +104,8 @@ Everything else in `Assets/` is asset-store/vendor content: **don't modify it, a
 - No `.obj` models were ever committed: a past global gitignore excluded them. Unity deletes their orphaned `.meta` files on open. **Don't commit those deletions**,
   because the metas preserve GUIDs for when the asset packs are reimported. The two models used in-game have ProBuilder-built stand-ins in `Assets/Game Objects/Buildings/StandInMeshes/` (#6).
 - Firebase was removed. `FirebaseManager` is now a local PlayerPrefs leaderboard.
-- `docs/` is the GitHub Pages site, not developer docs. Developer docs are ARCHITECTURE.md, TERRAIN.md and LEARNINGS.md
+- `docs/` is the GitHub Pages site, not developer docs. Developer docs are ARCHITECTURE.md, TERRAIN.md, VISUAL-REVIEW.md (fixed-seed captures
+  for visual changes, phase 1 findings) and LEARNINGS.md
   (what we found and how, with dated notes).
 - Shells: git only works in the Bash tool, not PowerShell. In Bash, never run `python3` (the Windows Store stub hangs) or `cat > file`
   without a heredoc (it waits on stdin). `powershell -File` is blocked by the execution policy, so use `-Command` or `-ExecutionPolicy Bypass`.

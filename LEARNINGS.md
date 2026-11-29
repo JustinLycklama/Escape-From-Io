@@ -127,3 +127,7 @@ CLAUDE.md, and the system detail is in ARCHITECTURE.md and TERRAIN.md. This file
   position samples edge to edge (`k × f / (f − 1)`) so tiles share boundary vertices, and to ease slopes *to* the neighbour's level on the
   boundary. Watch for `MapCoordinate` being used both as a continuous position (`GetHeightAt`, `WorldPosition`) and as a sample index
   (terraform, overhang): those need different lookups.
+- **Fixed-seed visual review** (#37). Seed injection uses EditorPrefs (`Tools/Review/set-seed.cs`), because statics and eval state don't
+  survive the play-mode domain reload. Ore placement used `UnityEngine.Random`, so that needed seeding too. Render review views with
+  `Camera.Render()` into a RenderTexture: it skips the HUD, and the capture matches pixel for pixel between runs, apart from moving robots.
+  In eval code, `Path` resolves to the game's pathfinding class, so write `System.IO.Path`.

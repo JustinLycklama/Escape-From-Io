@@ -8,7 +8,28 @@ public class MapGenerator : MonoBehaviour {
 
     // Awake runs before any Start, so every system that caches NoiseGenerator.random (e.g. EnemyManager) gets this game's seeded instance
     void Awake() {
-        NoiseGenerator.ResetRandom();
+        int? reviewSeed = ReviewSeed();
+        NoiseGenerator.ResetRandom(reviewSeed);
+
+        // Ore placement (Map.PlaceMineralsAroundLocation) uses UnityEngine.Random; seed it too so review captures match exactly
+        if (reviewSeed != null) {
+            UnityEngine.Random.InitState(reviewSeed.Value);
+        }
+    }
+
+    // Editor-only fixed seed for visual review (#37): Tools/Review/set-seed.cs stores it in EditorPrefs (which survive the
+    // play-mode domain reload), so every play session generates the same map. 0 or unset = a fresh random map.
+    public const string ReviewSeedKey = "EscapeFromIo.ReviewSeed";
+
+    static int? ReviewSeed() {
+#if UNITY_EDITOR
+        int seed = UnityEditor.EditorPrefs.GetInt(ReviewSeedKey, 0);
+        if (seed != 0) {
+            Debug.Log($"MapGenerator: using review seed {seed} (Tools/Review/set-seed.cs, 0 to clear)");
+            return seed;
+        }
+#endif
+        return null;
     }
 
     public enum DrawMode { NoiseMap, ColorMap, Mesh }

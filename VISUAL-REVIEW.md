@@ -1,0 +1,53 @@
+# Visual review (#37)
+
+How to capture the same views of the same map before and after a visual change, and what phase 1 found.
+
+## Tools (`Tools/Review/`)
+
+| Script | When | What it does |
+|---|---|---|
+| `set-seed.cs` | Editor, out of play mode | Fixes the map seed for every play session (stored in EditorPrefs, read by `MapGenerator.Awake`). Edit `SEED`; 0 clears it. The console logs `using review seed N` while it's set. |
+| `capture-views.cs` | Play mode, after `Narrator.gameInitialized` | Renders 10 fixed views (no HUD) to `Screenshots/review/seed-<N>/`, each plain and with tile grid lines (`-grid`). |
+| `click-check.cs` | Play mode, camera framed | Compares the tile the game selects on click with the tile visible under the cursor, over a grid of screen points. Writes an annotated image: red = wrong tile, cyan = nothing picked. |
+
+**Reference seeds:** 1001, 2002 and 3003. Views are placed relative to the spawn tile, so they stay the same across runs and across code
+changes that don't alter generation:
+
+1. `01-overview`, `02-spawn`, `03-spawn-close`: spawn at three zoom levels
+2. `04-mountain-foot`, `05-water-bank`, `06-ground-ground`: the nearest region boundary of each kind (`06` only where one exists)
+3. `07-container-seam`: the nearest map-container boundary with revealed tiles on both sides
+4. `08-selection-spawn`, `09-selection-mountain-foot`: the spawn tile selected, and a ground tile beside a mountain selected
+5. `10-mined`: the nearest minable mountain mined out. This mutates the map, so it's always captured last.
+
+**Determinism check:** the same seed in two play sessions gives identical terrain. Pixel differences are 0.1–0.7%, all in the area of the
+robots, which move. `Map.PlaceMineralsAroundLocation` uses `UnityEngine.Random`, so the review seed also seeds that.
+
+**Workflow for a visual change:**
+1. Capture the three seeds before the change.
+2. Make the change.
+3. Capture again.
+4. Compare the same files.
+Contact sheets: stitch with `System.Drawing` (see LEARNINGS.md). Clear the seed (`SEED = 0`) when done, or every play session gets the same map.
+
+## Phase 1 findings (2026-11-29, master at `30e84c7`)
+
+Judged on all three seeds, with and without grid lines.
+
+| # | Finding | Evidence | Phase |
+|---|---|---|---|
+| F1 | **Tints and textures spread across tile boundaries (#38).** The selection tint fades about a tenth of a tile into the neighbours, onto ground and up mountain slopes. Every tile's texture does the same, so a tile's look isn't confined to the tile. Cause: tints are blended per tile with the same weights as the textures (`blendFalloff` 0.07, #36). The height bands (#31) also let a lower tile's texture win on the foot of a higher tile's slope. | `09-selection-mountain-foot` on all seeds; `08` on 2002/3003 | 3, 4 |
+| F2 | **Clicks select the wrong tile on slopes.** 4–5% of points on visible terrain pick a different tile than the one under the cursor, clustered on mountain slopes and the tiles in front of them. Clicks are tested against 3×3 boxes per tile whose height is an average, not the real surface. | `click-check-spawn-*.png` (1001, zoom 0.5/0.25/0.12) | 3 |
+| F3 | **No click target on unexplored terrain.** 5–19% of terrain points (rising with zoom-out) pick nothing. These are unexplored tiles, which have no colliders until revealed. That's probably intended, but worth confirming. | cyan in `click-check-*` | 3 |
+| F4 | **Mountains read as blocks on the tile grid.** Every mountain region boundary is a straight, steep wall along tile lines. Walls between two mountain tiles show faint creases at the boundary. | `01`–`03` on 3003, `02` on 1001 | 2 |
+| F5 | **Water edges.** Banks are straight (as intended), but a pale rim shows along water edges where the ground's height-band fade meets the water. | `05-water-bank` on 2002/3003 | 4 |
+| F6 | **No shadows.** The sun casts none, so form comes only from shading. Mountains look flat from the default camera, and robots and buildings float. | all views | 5 |
+| F7 | **Unexplored area is flat black** with a soft vignette edge (#24). | `01-overview`, `07` on all seeds | 6 |
+| ✓ | **Container seams are invisible.** | `07-container-seam` on all seeds | — |
+| ✓ | **Mined pits are clean.** The pit is square and the neighbours ease down to it. | `10-mined` on all seeds | — |
+
+**Proposed target look (to agree before phase 2):**
+- **Tiles own their area.** Texture and tints are decided by the tile the point belongs to. Any cross-fade happens only inside a narrow band at the boundary, and never on a slope that belongs to another tile.
+- **Selection** is the owning tile only, with a crisp or slightly soft edge inside it. Clicking anywhere on a tile's visible surface, slopes included, selects that tile.
+- **Water** is flat with a straight edge and no rim.
+- **Mountains:** decide whether region walls stay tile-aligned blocks (clear gameplay readability) or get rougher silhouettes *within* their own tile.
+- **Shadows on** (sun), at a distance that covers the default camera.
