@@ -143,3 +143,9 @@ CLAUDE.md, and the system detail is in ARCHITECTURE.md and TERRAIN.md. This file
   because each "fix" was rendered seconds after the broken capture. They were tiles mid-reveal under the fog animation. Before
   blaming a change, re-render the broken state after waiting, with nothing changed. Also, `capture-views.cs` mines a tile on every
   run: set `MINE = false` for repeated captures in one session.
+- **Turning on shadows darkened everything** (#41): a 2520-unit hologram box around the world (`WorldBoundary`) cast a shadow over the whole
+  map. List the shadow casters by bounds before tuning shadows. Fog and effect meshes shouldn't cast either.
+- **Front lighting hides cast shadows** (#41): with the sun behind the camera, every shadow fell behind its mountain, and turning shadows on
+  looked like no change. Side light makes them readable. Check the light's travel direction against the camera's before judging a shadow setup.
+- **Quality defaults are per platform** (#41): the editor ran Very High, but Standalone builds defaulted to Very Low
+  (`m_PerPlatformDefaultQuality`), so a build would never have matched a review capture.

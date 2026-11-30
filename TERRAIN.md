@@ -129,7 +129,9 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
   tile is clear. Faded on steep faces. Colour, strength and width are set in `MapContainer` (`tileGridLineColor`, `tileGridLineWidth`).
   **Expected:** tile edges stay straight. Noisy, wandering transitions were tried and shelved (#32, branch `32-natural-edges`): the water level got
   too variable, and textures and shading didn't line up where edges overlapped. A straight, flat water level plus grid lines reads better.
-- **Lighting:** `Tools/set-game-lighting.cs`: a Realtime warm sun (60°, 0.8), a cool opposing fill light (vertex/SH, 0.45) and Trilight ambient.
+- **Lighting:** `Tools/set-game-lighting.cs`: a Realtime warm sun (50° up from the east, 0.8, soft shadows, #41), a cool opposing fill light (vertex/SH, 0.45) and Trilight ambient.
+  The terrain casts and receives shadows through the surface shader (the caster pass comes from the `Mobile/Diffuse` fallback). **Expected:** mountains
+  shadow the ground and neighbouring slopes on their west side, and robots and buildings have contact shadows.
 
 ## Tools
 
