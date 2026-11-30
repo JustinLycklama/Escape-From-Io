@@ -109,8 +109,18 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
   **Expected:** water only below the water surface, ground on its plateau and on banks, rock only where a cliff rises above the ground.
   Without this the purely horizontal blend put water up banks and rock out onto flat ground. Flat ground-to-ground edges are unaffected.
   A tiny weight floor keeps a valid blend when every candidate is out of band (e.g. mid-terraform). `heightSoftness` is 0.025 (2.5 world units).
-- **Projection (#28):** triplanar weights come from the triangle's real facing (`ddx`/`ddy` of world position), not the creased vertex
+- **Projection (#28, #40):** triplanar weights come from the triangle's real facing (`ddx`/`ddy` of world position), not the creased vertex
   normal. Otherwise cliff faces get the top-down projection and the texture stretches.
+  - The smooth vertex normal is blended in where it agrees with the face: `normalize(face + smooth × saturate(dot(face, smooth)))`.
+    With face normals alone, neighbouring triangles switched projection axis abruptly, so single facets on mountains showed a
+    differently mapped, stretched patch with hard edges. On creased cliff feet the two disagree, so it falls back to the face normal.
+  - **Expected:** no hard-edged patches on mountain faces, and no stretching down cliffs.
+- **Sampling (#40):** texture array samples use explicit gradients (`SampleGrad` with `ddx`/`ddy` of world position taken once,
+  outside any branch). The samples sit inside per-pixel branches, where implicit derivatives are undefined: 2×2 pixel quads that
+  straddled a tile boundary picked a wrong mip and drew a thin dashed line along every boundary. The surface shader analysis pass
+  gets the plain sample (it declares arrays as `sampler2DArray`).
+- **Filtering (#40):** both texture arrays use anisotropic level 8 (`TextureGenerator.terrainAnisoLevel`), because slopes and far ground
+  are seen at grazing angles. Quality settings use per-texture aniso, so the level must be set on the arrays.
 - **Bump (#27):** the blended bump normal is world space and is converted to tangent space with a frame passed from `vert`.
   Don't write a world normal to `o.Normal`, and don't read `IN.internalSurfaceTtoW*` in `surf`: it doesn't compile here, and a failed
   compile silently falls back to white `Mobile/Diffuse`. Keep the bump scale at 1. At target ≥ 3.0, `UnpackScaleNormal` applies it, and

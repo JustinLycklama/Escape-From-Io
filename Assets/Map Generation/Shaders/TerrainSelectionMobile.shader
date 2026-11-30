@@ -96,21 +96,32 @@ Shader "Custom/TerrainSelectionMobile" {
 
 		/* Surface Helpers */
 
-		float3 triplanar(float3 worldPos, float scale, float3 blendAxes, int textureIndex) {
-			float3 scaledWorldPos = worldPos / scale;
-			float3 xProjection = UNITY_SAMPLE_TEX2DARRAY(baseTextures, float3(scaledWorldPos.y, scaledWorldPos.z, textureIndex)) * blendAxes.x;
-			float3 yProjection = UNITY_SAMPLE_TEX2DARRAY(baseTextures, float3(scaledWorldPos.x, scaledWorldPos.z, textureIndex)) * blendAxes.y;
-			float3 zProjection = UNITY_SAMPLE_TEX2DARRAY(baseTextures, float3(scaledWorldPos.x, scaledWorldPos.y, textureIndex)) * blendAxes.z;
+		// Texture array samples take explicit gradients (#40 phase 4). The samples sit inside per-pixel branches (which tiles have
+		// weight, which tile is the centre), and implicit derivatives are undefined there: where a 2x2 pixel quad straddled a tile
+		// boundary the GPU picked a wrong mip, drawing a thin dashed line along every boundary. dpdx / dpdy are ddx / ddy of the
+		// world position, taken once in surf outside any branch. PC / DX11 only, like the rest of the project.
+		// The surface shader analysis pass declares arrays as sampler2DArray (no methods), so it gets the plain sample.
+		#if defined(SHADER_TARGET_SURFACE_ANALYSIS)
+			#define SAMPLE_ARRAY_GRAD(tex, coord, dx, dy) UNITY_SAMPLE_TEX2DARRAY(tex, coord)
+		#else
+			#define SAMPLE_ARRAY_GRAD(tex, coord, dx, dy) tex.SampleGrad(sampler##tex, coord, dx, dy)
+		#endif
+
+		float3 triplanar(float3 worldPos, float3 dpdx, float3 dpdy, float scale, float3 blendAxes, int textureIndex) {
+			float3 p = worldPos / scale, dx = dpdx / scale, dy = dpdy / scale;
+			float3 xProjection = SAMPLE_ARRAY_GRAD(baseTextures, float3(p.y, p.z, textureIndex), dx.yz, dy.yz).rgb * blendAxes.x;
+			float3 yProjection = SAMPLE_ARRAY_GRAD(baseTextures, float3(p.x, p.z, textureIndex), dx.xz, dy.xz).rgb * blendAxes.y;
+			float3 zProjection = SAMPLE_ARRAY_GRAD(baseTextures, float3(p.x, p.y, textureIndex), dx.xy, dy.xy).rgb * blendAxes.z;
 			return xProjection + yProjection + zProjection;
 		}
 
 		// Triplanar normal map with UDN blend, returned in world space
-		half3 triplanarBump(float3 worldPos, float3 worldNormal, float scale, float3 blendAxes, int textureIndex) {
-			float3 scaledWorldPos = worldPos / scale;
+		half3 triplanarBump(float3 worldPos, float3 dpdx, float3 dpdy, float3 worldNormal, float scale, float3 blendAxes, int textureIndex) {
+			float3 p = worldPos / scale, dx = dpdx / scale, dy = dpdy / scale;
 
-			half3 tnormalX = UnpackScaleNormal(UNITY_SAMPLE_TEX2DARRAY(bumpMapTextures, float3(scaledWorldPos.z, scaledWorldPos.y, textureIndex)), 1);
-			half3 tnormalY = UnpackScaleNormal(UNITY_SAMPLE_TEX2DARRAY(bumpMapTextures, float3(scaledWorldPos.x, scaledWorldPos.z, textureIndex)), 1);
-			half3 tnormalZ = UnpackScaleNormal(UNITY_SAMPLE_TEX2DARRAY(bumpMapTextures, float3(scaledWorldPos.x, scaledWorldPos.y, textureIndex)), 1);
+			half3 tnormalX = UnpackScaleNormal(SAMPLE_ARRAY_GRAD(bumpMapTextures, float3(p.z, p.y, textureIndex), dx.zy, dy.zy), 1);
+			half3 tnormalY = UnpackScaleNormal(SAMPLE_ARRAY_GRAD(bumpMapTextures, float3(p.x, p.z, textureIndex), dx.xz, dy.xz), 1);
+			half3 tnormalZ = UnpackScaleNormal(SAMPLE_ARRAY_GRAD(bumpMapTextures, float3(p.x, p.y, textureIndex), dx.xy, dy.xy), 1);
 
 			// Swizzle world normals into tangent space and apply UDN blend
 			tnormalX = half3(tnormalX.xy + worldNormal.zy, worldNormal.x);
@@ -139,8 +150,16 @@ Shader "Custom/TerrainSelectionMobile" {
 			// Triplanar projection weights come from the triangle's real facing (#28), not the interpolated vertex normal:
 			// terrain normals are creased flat at cliff feet (MeshGenerator.CalculateNormals), which picked the top-down
 			// projection for cliff faces and stretched the texture down them. Lighting still uses the smooth normals.
-			float3 faceNormal = normalize(cross(ddy(IN.worldPos), ddx(IN.worldPos)));
-			float3 blendAxes = pow(abs(faceNormal), 3);
+			float3 dpdx = ddx(IN.worldPos);
+			float3 dpdy = ddy(IN.worldPos);
+			float3 faceNormal = normalize(cross(dpdy, dpdx));
+			// Phase 4: blend in the smooth vertex normal where it agrees with the face. Pure face normals switch projection axis
+			// abruptly between neighbouring triangles, so a single facet could show a differently mapped, stretched patch with hard
+			// edges (the "creases" on mountains). Weighting by the agreement falls back to the face normal on creased cliff feet
+			// and container skirts (the #28 case), and the sum can never be zero (a plain 50/50 lerp could, where the two point apart).
+			float3 smoothNormal = normalize(IN.frameNormal);
+			float3 projectionNormal = normalize(faceNormal + smoothNormal * saturate(dot(faceNormal, smoothNormal)));
+			float3 blendAxes = pow(abs(projectionNormal), 3);
 			blendAxes /= blendAxes.x + blendAxes.y + blendAxes.z;
 
 			float2 p = IN.layoutCoordinate;
@@ -198,10 +217,10 @@ Shader "Custom/TerrainSelectionMobile" {
 					}
 
 					float scale = indexScale[textureIndex];
-					float3 colour = triplanar(IN.worldPos, scale, blendAxes, textureIndex);
+					float3 colour = triplanar(IN.worldPos, dpdx, dpdy, scale, blendAxes, textureIndex);
 
 					albedo += colour * weight;
-					normal += triplanarBump(IN.worldPos, worldNormal, scale, blendAxes, textureIndex) * weight;
+					normal += triplanarBump(IN.worldPos, dpdx, dpdy, worldNormal, scale, blendAxes, textureIndex) * weight;
 					usedWeight += weight;
 				}
 			}
