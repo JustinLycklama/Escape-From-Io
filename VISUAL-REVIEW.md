@@ -103,3 +103,6 @@ Judged on all three seeds, with and without grid lines.
 - **#44 camera framing (2026-11-29):** the game starts 300 up at a 50° pitch (was 350 and 40°), picked from an A/B of four framings
   in the Game view. All review views now use the game's pitch, so **captures from before #44 aren't comparable** with later ones;
   the post-#44 captures are the new baseline. Click picking at the new angle: 0.1% wrong (seed 1001, default view).
+- **#45 water (2026-11-29):** water tiles get a broad sun highlight on a scrolling ripple (BlinnPhong, land at Gloss 0). Four
+  highlight strengths were compared on seed 2002 (`05`, `00`); 0.1 / 0.8 reads as wet without turning milky. A pixel diff against the
+  post-#44 captures changes only water tiles and the moving robots.
