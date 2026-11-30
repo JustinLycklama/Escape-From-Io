@@ -84,3 +84,15 @@ Judged on all three seeds, with and without grid lines.
   Render at least ~15 s after mining, or they look broken (#43).
 - **Found for phase 5:** `QualitySettings` makes **Very Low** (index 0) the default for Standalone builds; the editor runs Very High.
   A built game would look worse than every review capture. Noted on #41.
+
+## Phase 5
+
+- **#41 shadows (2026-11-29):** the sun casts soft shadows (2 cascades, High resolution, distance 1100). Compared on all three seeds:
+  mountains shadow the ground and neighbouring slopes, and robots have contact shadows instead of floating.
+  - The sun moved from 330° (behind the camera, which hid every cast shadow behind its mountain) to 240° (side light from the east), 50° up.
+    The fill light stays opposite. A/B of 330 / 240 / 60 / 150 in one session: 240 reads best; 60 and 150 darken the faces toward the camera.
+  - `WorldBoundary` (a 2520-unit hologram box) shadowed the entire map, and the fog cubes cast too. Both are off now.
+  - **Cost** (1920×1080, default camera, vsync off, 300 frames): median 1.9–2.0 ms without shadows, 2.1–2.2 ms with any setup.
+    Hard vs soft, and 2 vs 4 cascades, made no measurable or visible difference.
+  - Peaks shadowing a flatter mountain wall behind them read as soft dark blobs. They're real shadows, not resolution artifacts (unchanged with 4 cascades or Very High resolution).
+  - Standalone builds now default to Very High, so a build matches these captures.
