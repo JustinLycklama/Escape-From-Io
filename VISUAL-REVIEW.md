@@ -68,3 +68,19 @@ Judged on all three seeds, with and without grid lines.
 - **#39 surface picking (2026-11-29):** clicks pick the tile from the real surface (`MapsManager.TileUnderRay`), gated by
   `MapContainer.HasCollidersAt`. `click-check.cs` on seed 1001 at zoom 0.5 / 0.25 / 0.12: wrong picks 4.6 / 5.3 / 4.8% → 0.2 / 0.2 / 0.1%,
   all within a pixel of a tile boundary or silhouette. About 0.1 ms per click. `click-check.cs` now reports both the game pick and the old box pick.
+
+## Phase 4
+
+- **#40 shader seams (2026-11-29):** compared on all three seeds against the post-#38 captures. About 1% of pixels change, all at tile
+  boundaries and on steep faces.
+  - **Dashed lines on tile boundaries** (thin, one pixel, on flat ground and mountains): wrong mips from texture samples inside
+    per-pixel branches. Fixed with explicit gradients.
+  - **Hard-edged facet patches on mountains** (the F4 "creases"): triplanar projection switching axis between triangles. Fixed by
+    blending in the smooth normal where it agrees with the face. A steep facet facing away from the sun still reads slightly darker,
+    which is lighting (phase 5).
+  - **Smeared textures at grazing angles:** anisotropic filtering 8 on the terrain arrays.
+  - **Pale water rim (F5):** mostly gone since #38; what's left is the small bank face between ground and water, which is geometry.
+- **Not a bug:** black holes behind freshly mined tiles are tiles being *revealed* (Unknown → real type at the end of the fog animation).
+  Render at least ~15 s after mining, or they look broken (#43).
+- **Found for phase 5:** `QualitySettings` makes **Very Low** (index 0) the default for Standalone builds; the editor runs Very High.
+  A built game would look worse than every review capture. Noted on #41.

@@ -10,7 +10,13 @@ using System.Text;
 using System.Collections.Generic;
 
 const int WIDTH = 1600, HEIGHT = 900;
+const bool MINE = true;   // false skips 10-mined, which mutates the map (for repeated A/B captures in one session)
 if (!Object.FindAnyObjectByType<Narrator>().gameInitialized) return "game not initialized yet";
+
+// A broken terrain shader silently falls back to white and the captures look "changed" (#40): refuse to capture
+var terrainShader = UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/Map Generation/Shaders/TerrainSelectionMobile.shader");
+var shaderErrors = UnityEditor.ShaderUtil.GetShaderMessages(terrainShader).Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error).ToArray();
+if (shaderErrors.Length > 0) return "terrain shader has compile errors, not capturing:\n" + string.Join("\n", shaderErrors.Select(m => $"  line {m.line}: {m.message} [{m.platform}]"));
 
 var gen = Object.FindAnyObjectByType<MapGenerator>();
 var c = Object.FindAnyObjectByType<Constants>();
@@ -138,7 +144,7 @@ selection.RemoveSelection();
 
 // 10: mine the nearest minable mountain with a mountain beside it (mutates the map: keep last)
 var mine = FindPair((a, b) => a.regionType == RegionType.Type.Mountain && tm.CanTerriformTo(a) != null && b.regionType == RegionType.Type.Mountain);
-if (mine is var (mx, my, _, _)) {
+if (MINE && mine is var (mx, my, _, _)) {
     var coordinate = Layout(mx, my);
     coordinate.mapContainer.map.TerraformAtLocation(coordinate, 1f, false);
     Frame(TileCentre(mx, my), 0.12f); Shoot("10-mined", $"mined ({mx},{my}) to {T(mx, my).type}");

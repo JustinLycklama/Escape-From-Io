@@ -33,6 +33,10 @@ public class TextureGenerator : MonoBehaviour {
         return TextureFromColorMap(colorMap, width, height);
     }
 
+    // Anisotropic filtering for the terrain arrays (#37 phase 4): steep slopes and far ground are seen at grazing angles, and at
+    // the default level 1 their textures smeared. Quality settings use per-texture aniso, so it has to be set here.
+    const int terrainAnisoLevel = 8;
+
     private Texture2DArray textureArray;
     private void GenerateTextureArray() {
         TerrainManager terrainManager = Script.Get<TerrainManager>();
@@ -40,6 +44,7 @@ public class TextureGenerator : MonoBehaviour {
         for(int i = 0; i < terrainManager.terrainTypes.Length; i++) {
             textureArray.SetPixels(terrainManager.terrainTypes[i].texture.GetPixels(), i);
         }
+        textureArray.anisoLevel = terrainAnisoLevel;
         textureArray.Apply();
     }
 
@@ -58,6 +63,7 @@ public class TextureGenerator : MonoBehaviour {
         for(int i = 0; i < terrainManager.terrainTypes.Length; i++) {
             bumpMapArray.SetPixels(terrainManager.terrainTypes[i].bumpMap.GetPixels(), i);
         }
+        bumpMapArray.anisoLevel = terrainAnisoLevel;
         bumpMapArray.Apply();
     }
 

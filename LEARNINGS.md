@@ -131,3 +131,15 @@ CLAUDE.md, and the system detail is in ARCHITECTURE.md and TERRAIN.md. This file
   survive the play-mode domain reload. Ore placement used `UnityEngine.Random`, so that needed seeding too. Render review views with
   `Camera.Render()` into a RenderTexture: it skips the HUD, and the capture matches pixel for pixel between runs, apart from moving robots.
   In eval code, `Path` resolves to the game's pathfinding class, so write `System.IO.Path`.
+- **Texture samples inside per-pixel branches need explicit gradients** (#40). The terrain blend samples only the tiles that have
+  weight, so neighbouring pixels take different branches. Implicit derivatives are undefined there, and quads straddling a tile boundary
+  picked a wrong mip: a thin *dashed* line along every boundary. A dashed (not solid) line is the tell. Use `SampleGrad` with derivatives
+  taken once, outside the branches. Surface shaders run an analysis pass that declares arrays as `sampler2DArray`, so guard the method
+  call with `SHADER_TARGET_SURFACE_ANALYSIS`.
+- **A shader that fails to compile changes every pixel** (#40): the first phase 4 comparison showed 97–100% of pixels changed, because
+  the shader fell back to white. `capture-views.cs` now refuses to capture while the terrain shader has compile errors
+  (`ShaderUtil.GetShaderMessages`).
+- **Time is a variable in A/B captures** (#40/#43). Black holes behind mined tiles looked like a NaN, then like stale material data,
+  because each "fix" was rendered seconds after the broken capture. They were tiles mid-reveal under the fog animation. Before
+  blaming a change, re-render the broken state after waiting, with nothing changed. Also, `capture-views.cs` mines a tile on every
+  run: set `MINE = false` for repeated captures in one session.
