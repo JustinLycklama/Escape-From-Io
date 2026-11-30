@@ -66,13 +66,16 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
   - Mining out a mountain must make the **adjacent mountains round down** into the new hole, instead of standing as sheer walls.
   - Filling water must lift the adjacent land's shoreline ramp.
 
-  `MapGenerator.CalculateNeighbourEdgeTargets` recomputes every sample within `edgeBand` (3) of the changed tile, in all 8 neighbouring tiles
-  (diagonals shape corners, #35), as if the terraform were complete. Shared boundary samples stay equal throughout the animation.
-  Those samples animate with the same percentage, and `Map.UpdateNeighbourTileMeshes` re-meshes them, including in other containers.
+  `MapGenerator.UpdateNeighbourEdges` reshapes every sample within `edgeBand` (3) of the changed tile, in all 8 neighbouring tiles
+  (diagonals shape corners, #35), toward their shape once the terraform is complete. The target is evaluated at every step from the
+  current terrain (#48), and each step moves a sample the same fraction of its remaining way as the percentage moved, so it lands
+  exactly on the target at 100%. `Map.UpdateNeighbourTileMeshes` re-meshes the tiles that changed, including in other containers.
   Before #29 only the target tile was recomputed, so mined holes had vertical walls.
   `Tools/Stress/mine-tile.cs` mines a tile in steps and prints the neighbour's edge profile.
-- Known limitation: if a neighbour is itself mid-terraform, its own animation was computed with the old surroundings and will overwrite
-  its edge band as it progresses. When it completes, its edges follow the surroundings it saw when it started.
+- **Overlapping terraforms (#48):** samples of a tile that is itself mid-terraform are left to that terraform (`Map.IsTerraforming`).
+  Targets used to be fixed when a terraform started, so mining two diagonal mountains at once left a corner of the first one raised
+  to mountain height when the second finished. A terraformed tile always becomes land, whose shape doesn't depend on its mountain
+  neighbours, so its own targets never go stale.
 
 ## Mesh (`MeshGenerator`, `MeshData`)
 

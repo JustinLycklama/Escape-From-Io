@@ -580,14 +580,11 @@ public class MapGenerator : MonoBehaviour {
                 }
             }
 
-            CalculateNeighbourEdgeTargets(terraformTarget, startXLayout + layoutCoordinate.x, startYLayout + layoutCoordinate.y);
+            CollectNeighbourEdgeSamples(terraformTarget, startXLayout + layoutCoordinate.x, startYLayout + layoutCoordinate.y);
         }
 
         // Neighbouring tiles' edges follow the same animation (#29)
-        for(int i = 0; i < terraformTarget.neighbourSamples.Count; i++) {
-            Vector2Int sample = terraformTarget.neighbourSamples[i];
-            finalNoiseMap[sample.x, sample.y] = Mathf.Lerp(terraformTarget.neighbourInitialHeight[i], terraformTarget.neighbourHeightTarget[i], terraformTarget.percentage);
-        }
+        UpdateNeighbourEdges(terraformTarget, startXLayout + layoutCoordinate.x, startYLayout + layoutCoordinate.y);
 
         for(int width = 0; width < coordinates.GetLength(0); width++) {
             for(int height = 0; height < coordinates.GetLength(1); height++) {
@@ -619,27 +616,21 @@ public class MapGenerator : MonoBehaviour {
     }
 
     // Tile edges are shaped by their neighbours (see MapAtXYWithFeatures: a higher-region tile ramps down toward a lower
-    // neighbour). When a tile changes terrain, its 4 neighbours' facing edges must be re-shaped too, or e.g. mining out a
-    // mountain leaves the mountains beside it as sheer walls. Records the edge-band samples whose height changes once
-    // the target tile has its new terrain type (#29). Global layout coordinates.
+    // neighbour). When a tile changes terrain, its 8 neighbours' facing edges must be re-shaped too, or e.g. mining out a
+    // mountain leaves the mountains beside it as sheer walls (#29). Global layout coordinates.
     const int edgeBand = 3;   // samples from a boundary that edge shaping can change (MapAtXYWithFeatures)
 
     // Width of an edge slope, in tile units (#35). 0.3 covers samples 0-2 of 10 (positions 0, 1/9, 2/9); keep it <= edgeBand / (f - 1).
     const float edgeRampWidth = 0.3f;
 
-    private void CalculateNeighbourEdgeTargets(TerraformTarget terraformTarget, int tileX, int tileY) {
+    // Every sample within edgeBand of the tile, in all 8 neighbours (diagonals shape corners, #35)
+    private void CollectNeighbourEdgeSamples(TerraformTarget terraformTarget, int tileX, int tileY) {
         int f = Script.Get<Constants>().featuresPerLayoutPerAxis;
 
         terraformTarget.neighbourSamples = new List<Vector2Int>();
-        terraformTarget.neighbourInitialHeight = new List<float>();
-        terraformTarget.neighbourHeightTarget = new List<float>();
         terraformTarget.neighbourTiles = new List<Vector2Int>();
+        terraformTarget.neighbourPercentage = 0;
 
-        // Evaluate the neighbours as if the terraform were complete
-        TerrainType savedTerrain = terrainMap[tileX, tileY];
-        terrainMap[tileX, tileY] = terraformTarget.terrainTypeTarget;
-
-        // All 8 neighbours: edge shaping also looks at diagonal tiles, which shapes corners (#35)
         for(int directionY = -1; directionY <= 1; directionY++) for(int directionX = -1; directionX <= 1; directionX++) {
             if(directionX == 0 && directionY == 0) {
                 continue;
@@ -652,34 +643,70 @@ public class MapGenerator : MonoBehaviour {
                 continue;
             }
 
-            bool changedTile = false;
-
             for(int localX = 0; localX < f; localX++) {
                 for(int localY = 0; localY < f; localY++) {
                     int x = neighbourX * f + localX;
                     int y = neighbourY * f + localY;
 
-                    // Only samples within edgeBand of the terraformed tile can change
                     int samplesAwayX = x < tileX * f ? tileX * f - x : (x >= (tileX + 1) * f ? x - (tileX + 1) * f + 1 : 0);
                     int samplesAwayY = y < tileY * f ? tileY * f - y : (y >= (tileY + 1) * f ? y - (tileY + 1) * f + 1 : 0);
-                    if(samplesAwayX > edgeBand || samplesAwayY > edgeBand) {
-                        continue;
-                    }
-
-                    float current = finalNoiseMap[x, y];
-                    float target = Mathf.InverseLerp(minMaxOfFinalMap.min, minMaxOfFinalMap.max, MapAtXYWithFeatures(x, y, terrainMap));
-
-                    if(Mathf.Abs(target - current) > 0.0001f) {
+                    if(samplesAwayX <= edgeBand && samplesAwayY <= edgeBand) {
                         terraformTarget.neighbourSamples.Add(new Vector2Int(x, y));
-                        terraformTarget.neighbourInitialHeight.Add(current);
-                        terraformTarget.neighbourHeightTarget.Add(target);
-                        changedTile = true;
                     }
                 }
             }
+        }
+    }
 
-            if(changedTile) {
-                terraformTarget.neighbourTiles.Add(new Vector2Int(neighbourX, neighbourY));
+    // Eases the neighbour edge samples toward their shape once this terraform is complete. The target is evaluated now, from
+    // the current terrain: fixing it at the start (as #29 did) went stale when a neighbour was mined at the same time, and the
+    // later terraform wrote mountain-shaped heights over a corner that had since been mined flat (#48). Each step moves a
+    // sample the same fraction of its remaining way as the percentage moved, so it lands exactly on the target at 100%.
+    // Samples of a tile that is itself being terraformed are left alone: that terraform owns them.
+    private void UpdateNeighbourEdges(TerraformTarget terraformTarget, int tileX, int tileY) {
+        int f = Script.Get<Constants>().featuresPerLayoutPerAxis;
+        int layoutWidth = Script.Get<Constants>().layoutMapWidth;
+        int layoutHeight = Script.Get<Constants>().layoutMapHeight;
+        MapsManager mapsManager = Script.Get<MapsManager>();
+
+        float previous = terraformTarget.neighbourPercentage;
+        float percentage = terraformTarget.percentage;
+        terraformTarget.neighbourPercentage = percentage;
+        terraformTarget.neighbourTiles.Clear();
+
+        if(percentage <= previous || previous >= 1) {
+            return;
+        }
+        float step = percentage >= 1 ? 1 : (percentage - previous) / (1 - previous);
+
+        // Evaluate as if this terraform were complete
+        TerrainType savedTerrain = terrainMap[tileX, tileY];
+        terrainMap[tileX, tileY] = terraformTarget.terrainTypeTarget;
+
+        Dictionary<Vector2Int, bool> tileIsTerraforming = new Dictionary<Vector2Int, bool>();
+
+        foreach(Vector2Int sample in terraformTarget.neighbourSamples) {
+            Vector2Int tile = new Vector2Int(sample.x / f, sample.y / f);
+
+            if(!tileIsTerraforming.TryGetValue(tile, out bool busy)) {
+                MapContainer container = mapsManager.mapContainers.Find(m => m.mapX == tile.x / layoutWidth && m.mapY == tile.y / layoutHeight);
+                busy = container != null && container.map != null
+                    && container.map.IsTerraforming(new LayoutCoordinate(tile.x % layoutWidth, tile.y % layoutHeight, container));
+                tileIsTerraforming[tile] = busy;
+            }
+            if(busy) {
+                continue;
+            }
+
+            float current = finalNoiseMap[sample.x, sample.y];
+            float target = Mathf.InverseLerp(minMaxOfFinalMap.min, minMaxOfFinalMap.max, MapAtXYWithFeatures(sample.x, sample.y, terrainMap));
+            float next = Mathf.Lerp(current, target, step);
+
+            if(Mathf.Abs(next - current) > 0.0001f) {
+                finalNoiseMap[sample.x, sample.y] = next;
+                if(!terraformTarget.neighbourTiles.Contains(tile)) {
+                    terraformTarget.neighbourTiles.Add(tile);
+                }
             }
         }
 
