@@ -163,3 +163,8 @@ CLAUDE.md, and the system detail is in ARCHITECTURE.md and TERRAIN.md. This file
   containers drew separate fronts with a seam between them. Derive the timing from the global list every container receives.
 - **`FindAnyObjectByType` also works in edit mode** (#47): an eval that polls for `Narrator` right after `editor.playmode start` can
   attach to the edit-mode scene before play begins, and its coroutine never runs. Check `Application.isPlaying` too.
+- **Ambient occlusion shades emission too** (#24): PPv2 MSVO in forward rendering darkens every opaque pixel by depth after the
+  opaque pass, so a flat emissive fog on the terrain still showed the hidden terrain's creases. Anything meant to hide geometry
+  has to draw after AO: the transparent queue (here a second material on the same renderer, which Unity draws over the last submesh).
+- **`Material.GetFloat` only reads declared properties** (#24): plain shader uniforms set with `SetFloat` can't be read back
+  (it logs "doesn't have a float or range property"). Arrays set with `SetFloatArray` can. Keep the values on the C# side to copy them.

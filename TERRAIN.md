@@ -42,15 +42,23 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
 
 - `terrainMap` (what the player knows) starts as all **Unknown**. `originalLayoutTerrainMap` keeps what each tile really is.
 - **Expected:** unexplored tiles already have their **real heights** (#28). The height map is built from the original terrain, and they
-  only render with the black Unknown texture. A revealed edge meets the real ground beyond it, never a cliff down to 0.
+  are covered by the fog of war (below). A revealed edge meets the real ground beyond it, never a cliff down to 0.
 - Wherever shaping needs a tile's type, Unknown resolves to the original type (`TerrainAtLocation`).
 - **Reveal** (`MapContainer.StatusEffectMapUpdated`, from tower vision; #47): terraforms the tile's data to its known type (heights
   don't change), builds its colliders a few per frame, and on the next frame swaps in the real textures. The terrain shader keeps
-  showing the Unknown look until a noisy front passes: per tile `revealRadius` / `revealOrigin` arrays (7x7 with the overhang ring,
+  keeping the tile under fog until a noisy front passes: per tile `revealRadius` / `revealOrigin` arrays (7x7 with the overhang ring,
   mirrored by the neighbouring containers), a cyan HDR line on the front that bloom picks up. The front spreads from
   `BuildingManager.sightChangeOrigin` (the mined tile, the new building) at constant speed over `MapContainer.revealDuration` (3 s),
   holds while paused, and every container computes it from the same global list of revealed tiles, so it's one front across seams.
   There's no separate fog mesh any more (it crossed the tile-aligned terrain, see #47).
+- **Fog of war** (#24): unexplored tiles, and revealing ones ahead of the front, are covered by a dark blue-grey haze of small drifting clouds
+  (about 40 world units across, at the scale of the model-railway-sized terrain). Each container's renderer has a second material, `Custom/TerrainFog`, drawn over the same mesh in the transparent queue
+  (alpha = the fogged share of the blend, premultiplied). It also draws the reveal front's cyan line. The terrain shader draws only
+  the shown tiles (albedo normalized by their weight), so the blend at the fog edge is exact. **Expected: no terrain shape shows
+  through.** The haze is flat emission, its pattern is read where the view ray crosses a level plane at y = 110 (above every
+  mountain), and it's drawn after ambient occlusion: in the opaque pass, AO darkened the hidden creases and gave the shapes away.
+  Both shaders share `TerrainCommon.cginc` (uniforms, tile weights, reveal front, fog colour); `MapContainer.SyncFogMaterial`
+  copies the shared arrays to the fog material. Cost: about +0.35 ms median per frame at the default view.
 
 ## Behaviour during play: terraforming
 

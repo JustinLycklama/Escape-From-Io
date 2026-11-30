@@ -123,3 +123,10 @@ Judged on all three seeds, with and without grid lines.
   opens, and holds while paused. The opening reveal uses the same path and spreads out from the ship.
 - **Checked:** mining reveal and opening reveal filmed frame by frame; one front across container seams (each container used to time
   its own, which split the opening into two fronts); pause holds the radius; revealed tiles get colliders; no fog objects remain.
+- **Fog of war (#24, 2026-11-30):** unexplored tiles are a dark blue-grey drifting haze instead of black (seed 1001, `Screenshots/review/fog-24/`).
+  A first version drew it as emission in the terrain shader: post-processing ambient occlusion still traced the hidden mountains
+  through it (confirmed by re-rendering with the PostProcessLayer off). It's now a transparent overlay material, drawn after AO.
+  Brightness picked from two levels; the brighter one (light 0.18/0.205/0.25) breaks up the black without competing with explored
+  terrain. The explored reference views are unchanged; the reveal front still reads over the fog. Cost about +0.35 ms.
+  Cloud size then cut from 260 to 40 world units (about a third of a tile) to match the terrain's small scale, with slightly
+  faster drift; the finer noise layers are rotated so the value noise's square grid doesn't show.

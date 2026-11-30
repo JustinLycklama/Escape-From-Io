@@ -477,7 +477,8 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         }
 
 
-        mapMaterial.SetFloatArray("layoutTextures", textureIndexList);    
+        mapMaterial.SetFloatArray("layoutTextures", textureIndexList);
+        SyncFogMaterial();
     }
 
     // Tile grid lines on the terrain (#34). Alpha is the strength (0 = off); use white (1, 1, 1, a) for light lines. Width in pixels.
@@ -521,7 +522,18 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
 
         mapMaterial.SetFloat("waterTextureIndex", texGen.WaterTextureIndex());   // #45
         mapMaterial.SetFloat("unknownTextureIndex", texGen.UnknownTextureIndex());   // #47
-        PushReveal();
+
+        // The fog overlay's scalars (#24). Uniforms that aren't material properties can't be read back, so set them here;
+        // its arrays are copied by SyncFogMaterial.
+        Material fogMaterial = FogMaterial();
+        if(fogMaterial != null) {
+            fogMaterial.SetFloat("tileSize", constants.featuresPerLayoutPerAxis);
+            fogMaterial.SetVector("mapLayout", new Vector2(mapWidthWithOverhang, mapHeightWithOverhang));
+            fogMaterial.SetVector("mapOffset", new Vector4(mapXOffsetLow, mapXOffsetHigh, mapYOffsetLow, mapYOffsetHigh));
+            fogMaterial.SetFloat("unknownTextureIndex", texGen.UnknownTextureIndex());
+        }
+
+        PushReveal();   // also syncs the fog material's arrays
 
         mapMaterial.SetColor("gridLineColor", tileGridLineColor);
         mapMaterial.SetFloat("gridLineWidth", tileGridLineWidth);
@@ -565,6 +577,7 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         }
 
         mapMaterial.SetFloatArray("layoutTextures", textureIndexList);
+        SyncFogMaterial();
     }
 
     public void UpdateNeibourOverhangsForCoordinate(LayoutCoordinate coordinate) {
@@ -825,5 +838,39 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         Material mapMaterial = meshRenderer.sharedMaterial;
         mapMaterial.SetFloatArray("revealRadius", revealRadius);
         mapMaterial.SetVectorArray("revealOrigin", revealOrigin);
+        SyncFogMaterial();
+    }
+
+    /*
+     * Fog of war (#24)
+     * */
+
+    // The fog overlay (the renderer's second material, TerrainFog.shader) blends the same tiles as the terrain, so it reads the
+    // uniforms in TerrainCommon.cginc. The arrays are copied from the terrain material whenever one of them changes; the
+    // scalars are set in SetupMaterialShader.
+    static readonly string[] fogSharedFloatArrays = { "layoutTextures", "indexPriority", "heightLow", "heightHigh", "revealRadius" };
+
+    private Material FogMaterial() {
+        Material[] materials = meshRenderer.sharedMaterials;
+        return materials.Length > 1 ? materials[1] : null;
+    }
+
+    private void SyncFogMaterial() {
+        Material fog = FogMaterial();
+        if(fog == null) {
+            return;
+        }
+
+        Material terrain = meshRenderer.sharedMaterial;
+        foreach(string name in fogSharedFloatArrays) {
+            float[] values = terrain.GetFloatArray(name);
+            if(values != null) {
+                fog.SetFloatArray(name, values);
+            }
+        }
+        Vector4[] origins = terrain.GetVectorArray("revealOrigin");
+        if(origins != null) {
+            fog.SetVectorArray("revealOrigin", origins);
+        }
     }
 }

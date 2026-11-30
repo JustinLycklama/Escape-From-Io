@@ -113,8 +113,8 @@ Shadow distance is 1100 on every quality level with shadows (camera 150–350 up
 **Post-processing (#46):** Post Processing v2 (`com.unity.postprocessing` 3.5.4). A `PostProcessLayer` on the main camera (its AA off, since MSAA 4x is on) and a
 global `Post Processing` volume use `Assets/Game Management/GamePostProcessing.asset`: MSVO ambient occlusion 0.6, colour grading (LDR, contrast +8,
 saturation +6) and bloom 0.5 above HDR 1.1 (only the water sheen). Built by `Tools/set-game-postprocessing.cs`. Cost: about +0.6–0.8 ms median at 1080p.
-Ambient is Trilight (sky/equator/ground), so it doesn't depend on the skybox. Most of the black around the playfield is unexplored terrain, at its real height but drawn with the black Unknown texture, not empty space;
-styling it is #24.
+Ambient is Trilight (sky/equator/ground), so it doesn't depend on the skybox. Most of the area around the playfield is unexplored terrain under the fog of war (#24: a drifting haze drawn by
+a second, transparent material on each terrain container; see TERRAIN.md → Unexplored tiles).
 
 ## Task system (the heart of the game)
 
