@@ -3,8 +3,10 @@
 // #26: every pixel takes a weighted blend of the 3x3 layout tiles around it. A tile's weight falls off exponentially with the
 // distance (in tile units) from the pixel to that tile's square, so the blend is continuous across edges and rounds off at
 // corners, with no special cases. Higher-priority regions (mountain > land > water) get a weight boost, which pushes their
-// texture a little past the tile edge and over the cliff quad between the two. Albedo, selection tint and bump all blend
-// with the same weights.
+// texture a little past the tile edge and over the cliff quad between the two. Albedo and bump blend with the same weights.
+//
+// #38 tile ownership: the point's own tile always shows its texture (no height mask on it), neighbours only fade in within a
+// narrow band at the boundary, and selection / action tints apply to the owning tile only.
 
 Shader "Custom/TerrainSelectionMobile" {
 	Properties{
@@ -53,10 +55,11 @@ Shader "Custom/TerrainSelectionMobile" {
 		float gridLineWidth;
 
 		// Blend tuning, in layout-tile units (one tile is tileSize height samples, so 0.1 = one sample)
-		static const float blendFalloff = 0.07;     // exponential falloff distance of a neighbour's influence (#36: wider cross-fade)
+		static const float blendFalloff = 0.03;     // exponential falloff distance of a neighbour's influence (#38: narrow band at the boundary; #36 had 0.07)
 		static const float priorityReach = 0.0;      // push higher regions past their edge; 0 since #35 keeps slopes inside their own tile
 		static const float minimumWeight = 0.004;    // skip sampling tiles below this (normalized) weight
 		static const float heightSoftness = 0.025;   // half-width of the fade at a height band edge (0.025 = 2.5 world units, #36)
+		static const float tintEdge = 0.04;          // selection / action tints fade in over this distance inside their tile (#38)
 
 		struct Input
 		{
@@ -162,12 +165,16 @@ Shader "Custom/TerrainSelectionMobile" {
 					weight = exp(-(distanceToTile(p, tile) - reach) / blendFalloff);
 
 					// Height band (#31): the distance blend is purely horizontal, so near a bank or cliff foot it put water up the
-					// bank and rock out onto flat ground. Fade each texture outside its region's heights. The small floor keeps a
-					// valid blend if every candidate is out of band (e.g. a tile mid-terraform).
-					float h = IN.localHeight;
-					float inBand = smoothstep(heightLow[textureIndex] - heightSoftness, heightLow[textureIndex] + heightSoftness, h)
-						* (1 - smoothstep(heightHigh[textureIndex] - heightSoftness, heightHigh[textureIndex] + heightSoftness, h));
-					weight *= inBand + 0.001;
+					// bank and rock out onto flat ground. Fade each *neighbour's* texture outside its region's heights. The owning
+					// tile is exempt (#38): since #35 a tile's slope lies inside the tile, so masking it handed the lower part of a
+					// mountain's own slope to the ground tile next to it. The small floor keeps a valid blend if every candidate is
+					// out of band.
+					if (i != 4) {
+						float h = IN.localHeight;
+						float inBand = smoothstep(heightLow[textureIndex] - heightSoftness, heightLow[textureIndex] + heightSoftness, h)
+							* (1 - smoothstep(heightHigh[textureIndex] - heightSoftness, heightHigh[textureIndex] + heightSoftness, h));
+						weight *= inBand + 0.001;
+					}
 				}
 
 				weights[i] = weight;
@@ -190,20 +197,8 @@ Shader "Custom/TerrainSelectionMobile" {
 						continue;
 					}
 
-					int2 tile = centre + int2(j % 3 - 1, j / 3 - 1);
-					int layoutIndex = tile.y * mapLayout.x + tile.x;
 					float scale = indexScale[textureIndex];
-
 					float3 colour = triplanar(IN.worldPos, scale, blendAxes, textureIndex);
-
-					// Selection and queued-action tints belong to their tile, so they blend at the edges too
-					if (hasSelection > 0.5 && tile.x - 1 == selection.x && tile.y - 1 == selection.y) {
-						colour *= float3(0, 1, 1);
-					}
-
-					if (actionAtIndex[layoutIndex] > 0) {
-						colour *= float3(0.75, 0.75, 1);
-					}
 
 					albedo += colour * weight;
 					normal += triplanarBump(IN.worldPos, worldNormal, scale, blendAxes, textureIndex) * weight;
@@ -213,6 +208,19 @@ Shader "Custom/TerrainSelectionMobile" {
 
 			usedWeight = max(usedWeight, 1e-5);
 			o.Albedo = albedo / usedWeight;
+
+			// Selection and queued-action tints belong to the tile that owns this point (#38), never a neighbour's blend weight.
+			// They fade in over tintEdge inside the tile, so the edge is soft but the tint stays on its own tile.
+			float2 inTile = frac(p);
+			float toEdge = min(min(inTile.x, 1 - inTile.x), min(inTile.y, 1 - inTile.y));
+			float tintStrength = smoothstep(0, tintEdge, toEdge);
+			int centreIndex = centre.y * mapLayout.x + centre.x;
+			if (hasSelection > 0.5 && centre.x - 1 == selection.x && centre.y - 1 == selection.y) {
+				o.Albedo *= lerp(float3(1, 1, 1), float3(0, 1, 1), tintStrength);
+			}
+			if (actionAtIndex[centreIndex] > 0) {
+				o.Albedo *= lerp(float3(1, 1, 1), float3(0.75, 0.75, 1), tintStrength);
+			}
 
 			// Tile grid lines (#34): a thin line where the layout coordinate crosses a whole number (a tile boundary), sized in
 			// screen pixels so it stays crisp at any zoom. Faded on steep faces, where a boundary would paint a stripe down a cliff.
