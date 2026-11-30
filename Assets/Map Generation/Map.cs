@@ -9,12 +9,12 @@ public class TerraformTarget {
     public float[,] heightTarget;
     public float[,] initialHeight;
 
-    // Edge samples of the 4 neighbouring tiles that re-shape because this tile changes (e.g. a mountain beside a mined-out
-    // tile ramps down to it). Global MapCoordinate samples, animated with the same percentage (#29). Filled by MapGenerator.
+    // Edge-band samples of the 8 neighbouring tiles, which re-shape because this tile changes (e.g. a mountain beside a
+    // mined-out tile ramps down to it, #29). Global MapCoordinate samples. Their targets are re-evaluated at every step from
+    // the current terrain, not fixed at the start (#48), and each step eases them the rest of the way. Filled by MapGenerator.
     public List<Vector2Int> neighbourSamples;
-    public List<float> neighbourInitialHeight;
-    public List<float> neighbourHeightTarget;
-    public List<Vector2Int> neighbourTiles;   // global layout coordinates of neighbours with changed samples
+    public float neighbourPercentage;          // the percentage the neighbour samples were last eased to
+    public List<Vector2Int> neighbourTiles;   // global layout coordinates of neighbours whose samples changed in the last step
 
     public float percentage;
 
@@ -185,6 +185,11 @@ public class Map : ActionableItem, MasterTaskUpdateDelegate {
         LayoutCoordinate coordinate = new LayoutCoordinate(mapCoordinate);
 
         return TerraformAtLocation(coordinate, rate, true);
+    }
+
+    // True while a terraform of this tile is under way: that terraform owns the tile's heights (#48)
+    public bool IsTerraforming(LayoutCoordinate coordinate) {
+        return terraformTargetCoordinateMap[coordinate.x, coordinate.y] != null;
     }
 
     public float TerraformAtLocation(LayoutCoordinate coordinate, float rateOrPercent, bool isRate) {
