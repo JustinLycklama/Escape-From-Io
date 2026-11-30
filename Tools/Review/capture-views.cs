@@ -65,7 +65,7 @@ Vector3 BoundaryMid(int x, int y, int dx, int dy) => World(x * f + f / 2f + dx *
 }
 
 void Frame(Vector3 target, float heightPercent) {
-    cam.transform.rotation = Quaternion.Euler(40, 0, 0);
+    cam.transform.rotation = Quaternion.Euler(PlayerBehaviour.cameraPitch, 0, 0);   // the game's pitch (#44)
     pb.PanCameraToPosition(target, heightPercent, false);
 }
 
@@ -95,6 +95,9 @@ void Shoot(string name, string description) {
     SetGrid(0);
     log.AppendLine($"  {name}: {description}");
 }
+
+// 0: the game's starting framing (#44)
+Frame(TileCentre(sx, sy), PlayerBehaviour.startZoomPercent); Shoot("00-default", "spawn at the default zoom");
 
 // 1-3: spawn at three zoom levels
 Frame(TileCentre(sx, sy), 0.5f); Shoot("01-overview", $"spawn ({sx},{sy}) {T(sx, sy).type}, wide");

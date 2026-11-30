@@ -36,6 +36,11 @@ public class PlayerBehaviour : MonoBehaviour {
     private const float maxCameraZoomPosition = 350;
     private const float minCameraZoomPosition = 150;
 
+    // Default framing (#44): the camera looks down at 50° and the intro ends at 300 up (75% of the zoom range). It used to end
+    // fully zoomed out at 350 and 40°, where robots were tiny and mountains hid more of the tiles behind them.
+    public const float cameraPitch = 50f;
+    public const float startZoomPercent = 0.75f;
+
     private const float cameraRotateSpeed = 100;
 
     LayerMask terrainLayer;
@@ -104,6 +109,8 @@ public class PlayerBehaviour : MonoBehaviour {
         terrainLayer = ~LayerMask.NameToLayer("TerrainBoxCollider");
 
         panContolPanel.UpdateHintVisibility();
+
+        Camera.main.transform.rotation = Quaternion.Euler(cameraPitch, 0, 0);   // before caching the pan directions
 
         cameraForward = Camera.main.transform.forward;
         cameraForward.y = 0f;
@@ -314,7 +321,7 @@ public class PlayerBehaviour : MonoBehaviour {
     }
 
     private bool IsPositionWithinBoundary(Vector3 position) {
-        if (position.y > minCameraZoomPosition && position.y < maxCameraZoomPosition &&
+        if (position.y >= minCameraZoomPosition && position.y <= maxCameraZoomPosition &&   // inclusive: a pan to full zoom (350) was refused
             position.x > boundary.x && position.x < boundary.width &&
             position.z > boundary.y && position.z < boundary.height) {
             return true;
@@ -383,9 +390,9 @@ public class PlayerBehaviour : MonoBehaviour {
             cameraHeight = Mathf.Lerp(minCameraZoomPosition, maxCameraZoomPosition, heightPercent.Value);
         }
 
-        // Adjust camera ange here
-        float pullbackPercent = Mathf.InverseLerp(minCameraZoomPosition, maxCameraZoomPosition, cameraHeight);
-        float CameraPullBack = -Mathf.Lerp(minCameraZoomPosition, maxCameraZoomPosition, pullbackPercent);
+        // Pull back so the camera looks straight at the target (#44): the pullback used to equal the height, which only
+        // roughly centred the target at the old 40° pitch
+        float CameraPullBack = -(cameraHeight - panToPosition.y) / Mathf.Tan(cameraPitch * Mathf.Deg2Rad);
 
         Vector3 newCameraPosition = panToPosition + new Vector3(0, 0, CameraPullBack);
         newCameraPosition.y = cameraHeight;
