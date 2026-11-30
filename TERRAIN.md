@@ -121,7 +121,11 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
   gets the plain sample (it declares arrays as `sampler2DArray`).
 - **Filtering (#40):** both texture arrays use anisotropic level 8 (`TextureGenerator.terrainAnisoLevel`), because slopes and far ground
   are seen at grazing angles. Quality settings use per-texture aniso, so the level must be set on the arrays.
-- **Water (#45):** the shader lights with BlinnPhong. Land has Gloss 0, which is exactly Lambert; water gets a broad sun highlight  (`waterShininess` 0.1, `waterGloss` 0.8, `_SpecColor` warm white), scaled by how much of the blend is water, so banks fade.  Its bump is replaced by two copies scrolling in different directions at `rippleSpeed`, so the highlight shimmers. The ripple runs on  `_Time`, so it keeps moving while the game is paused. **Expected:** water reads as wet and glossy where the sun reaches it,  darker in mountain shadow, and land is pixel-identical to Lambert.
+- **Water (#45):** the shader lights with BlinnPhong. Land has Gloss 0, which is exactly Lambert; water gets a broad sun highlight
+  (`waterShininess` 0.1, `waterGloss` 0.8, `_SpecColor` warm white), scaled by how much of the blend is water, so banks fade.
+  Its bump is replaced by two copies scrolling in different directions at `rippleSpeed`, so the highlight shimmers. The ripple runs on
+  `_Time`, so it keeps moving while the game is paused. **Expected:** water reads as wet and glossy where the sun reaches it,
+  darker in mountain shadow, and land is pixel-identical to Lambert.
 - **Bump (#27):** the blended bump normal is world space and is converted to tangent space with a frame passed from `vert`.
   Don't write a world normal to `o.Normal`, and don't read `IN.internalSurfaceTtoW*` in `surf`: it doesn't compile here, and a failed
   compile silently falls back to white `Mobile/Diffuse`. Keep the bump scale at 1. At target ≥ 3.0, `UnpackScaleNormal` applies it, and

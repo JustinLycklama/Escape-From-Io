@@ -110,6 +110,9 @@ Other systems: `FogOfWar` + `Math/Vision Casting` (tower vision radius), `MiniMa
 a Realtime sun (50° up from the east, 240°, warm, 0.8, **soft shadows**, #41) and a cool `Fill Light` (0.45) from the opposite side (vertex/SH, no shadows).
 Shadow distance is 1100 on every quality level with shadows (camera 150–350 up, far plane 1050), and Standalone builds default to Very High like the editor.
 `WorldBoundary` and `FogOfWarPrefab` don't cast or receive shadows (the boundary box shadowed the whole map). Cost: about +0.1–0.2 ms median per frame at 1080p.
+**Post-processing (#46):** Post Processing v2 (`com.unity.postprocessing` 3.5.4). A `PostProcessLayer` on the main camera (its AA off, since MSAA 4x is on) and a
+global `Post Processing` volume use `Assets/Game Management/GamePostProcessing.asset`: MSVO ambient occlusion 0.6, colour grading (LDR, contrast +8,
+saturation +6) and bloom 0.5 above HDR 1.1 (only the water sheen). Built by `Tools/set-game-postprocessing.cs`. Cost: about +0.6–0.8 ms median at 1080p.
 Ambient is Trilight (sky/equator/ground), so it doesn't depend on the skybox. Most of the black around the playfield is unexplored terrain, at its real height but drawn with the black Unknown texture, not empty space;
 styling it is #24.
 

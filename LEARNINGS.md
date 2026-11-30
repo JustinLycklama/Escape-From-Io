@@ -149,3 +149,8 @@ CLAUDE.md, and the system detail is in ARCHITECTURE.md and TERRAIN.md. This file
   looked like no change. Side light makes them readable. Check the light's travel direction against the camera's before judging a shadow setup.
 - **Quality defaults are per platform** (#41): the editor ran Very High, but Standalone builds defaulted to Very Low
   (`m_PerPlatformDefaultQuality`), so a build would never have matched a review capture.
+- **Post-processing profile settings are assets** (#46): toggling an effect's `active` from an eval in play mode changes the profile
+  asset itself, and the change survives play mode. Re-run the builder (`Tools/set-game-postprocessing.cs`) after A/B tests, and check the
+  asset diff before committing. Installing the package also adds the `UNITY_POST_PROCESSING_STACK_V2` define to ProjectSettings.
+- **Packages install from the CLI**: `unity command package add --name com.unity.foo@x.y.z --confirm true --wait true`. The editor is
+  unreachable for a while afterwards (import and domain reload), so poll `unity status` until it's `ready`.
