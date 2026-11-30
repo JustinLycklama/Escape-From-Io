@@ -44,8 +44,13 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
 - **Expected:** unexplored tiles already have their **real heights** (#28). The height map is built from the original terrain, and they
   only render with the black Unknown texture. A revealed edge meets the real ground beyond it, never a cliff down to 0.
 - Wherever shaping needs a tile's type, Unknown resolves to the original type (`TerrainAtLocation`).
-- **Reveal** (`MapContainer.StatusEffectMapUpdated`, from tower vision): terraforms the tile's data to its known type, animates fog in,
-  re-meshes and re-textures under the fog, then dissolves the fog.
+- **Reveal** (`MapContainer.StatusEffectMapUpdated`, from tower vision; #47): terraforms the tile's data to its known type (heights
+  don't change), builds its colliders a few per frame, and on the next frame swaps in the real textures. The terrain shader keeps
+  showing the Unknown look until a noisy front passes: per tile `revealRadius` / `revealOrigin` arrays (7x7 with the overhang ring,
+  mirrored by the neighbouring containers), a cyan HDR line on the front that bloom picks up. The front spreads from
+  `BuildingManager.sightChangeOrigin` (the mined tile, the new building) at constant speed over `MapContainer.revealDuration` (3 s),
+  holds while paused, and every container computes it from the same global list of revealed tiles, so it's one front across seams.
+  There's no separate fog mesh any more (it crossed the tile-aligned terrain, see #47).
 
 ## Behaviour during play: terraforming
 
@@ -76,7 +81,6 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
   - Left/top: the neighbouring container's edge heights. These normally equal ours, so the joining strip has zero size.
   - Right/bottom: our own edge heights when a neighbour exists (zero-size strip), or 0 at the world border, which drops a skirt down the
     world's outer edge. Terraform redraws call `UpdateMapOverhang` so the ring follows edge changes.
-  - Fog-of-war meshes use the old uniform spacing (`GenerateTerrainMesh(heights, tileAligned: false)`).
 - **Normals** come from `MeshGenerator.CalculateNormals` (#25), not `RecalculateNormals`:
   - They're computed from the global height map, so neighbouring containers agree at the seam.
   - They're in world proportions (the 10/100 scale matters).

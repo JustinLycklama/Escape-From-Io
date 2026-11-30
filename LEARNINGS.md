@@ -154,3 +154,12 @@ CLAUDE.md, and the system detail is in ARCHITECTURE.md and TERRAIN.md. This file
   asset diff before committing. Installing the package also adds the `UNITY_POST_PROCESSING_STACK_V2` define to ProjectSettings.
 - **Packages install from the CLI**: `unity command package add --name com.unity.foo@x.y.z --confirm true --wait true`. The editor is
   unreachable for a while afterwards (import and domain reload), so poll `unity status` until it's `ready`.
+- **`Destroy(component)` leaves the GameObject** (#47): the fog of war called `Destroy(fogOfWarMap[x, y])` on its `FogOfWar`
+  component, so every revealed tile kept a mesh and a material instance forever. Destroy `.gameObject` when you mean the object.
+- **Two meshes over the same ground must share their sample layout** (#47): the fog mesh kept the uniform spacing after the terrain
+  became tile-aligned (#35), and on steep faces (x100 y scale) the terrain poked through it. Freeze the animation and toggle each
+  renderer (as-is / effect off / terrain only / overlay only) to tell an overlay bug from the effect itself.
+- **Per-container animations need shared timing** (#47): each container timed the reveal front from its own tiles, so neighbouring
+  containers drew separate fronts with a seam between them. Derive the timing from the global list every container receives.
+- **`FindAnyObjectByType` also works in edit mode** (#47): an eval that polls for `Narrator` right after `editor.playmode start` can
+  attach to the edit-mode scene before play begins, and its coroutine never runs. Check `Application.isPlaying` too.

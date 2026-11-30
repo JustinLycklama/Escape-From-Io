@@ -22,7 +22,7 @@ Only these folders are first-party (~18k lines). Everything else under `Assets/`
 |---|---|
 | `Assets/Game Management/` | Scene-level managers (task queue, units, buildings, time, enemies, input, narrator/game flow, scene switching) |
 | `Assets/Game Objects/` | `Unit` + subclasses, `Building` + subclasses, `ActionableItem`, `Ore`, `GameResourceManager` |
-| `Assets/Map Generation/` | Procedural world: noise, terrain types, mesh/texture gen, `Map`/`MapContainer`, fog of war, minimap |
+| `Assets/Map Generation/` | Procedural world: noise, terrain types, mesh/texture gen, `Map`/`MapContainer`, reveal of unexplored tiles, minimap |
 | `Assets/PathFinding/` | A* grid, path requests, path following |
 | `Assets/Math/` | `Heap` (A* open set), `Line`, vision/shadow-casting algorithms (several experimental implementations) |
 | `Assets/UI/` | Panels, windows, table views, tooltips, tutorial, leaderboard (`FirebaseManager`). Subfolders `PieChart`, `SciFi UI Pings VFX`, `Assets/Icons` are vendor |
@@ -67,7 +67,7 @@ Examples: `TaskQueueDelegate`, `TaskLockUpdateDelegate`, `UnitManagerDelegate`, 
 2. `MapGenerator.GenerateWorldStepOne` (+ premade map for tutorial).
 3. `GenerateWorldStepTwo` in 4 chunks, then step three.
 4. Place the starting Light Tower and starting units (Miner, Mover, Builder; one extra Miner outside the tutorial).
-5. Camera fly-in, fog-of-war fade, music fade-in, start tutorial or enable notifications.
+5. Camera fly-in, the opening reveal (#47), music fade-in, start tutorial or enable notifications.
 
 Then two watchdog coroutines run:
 - `CheckForNoRobots`: game over when no Build/Mine/Move units remain.
@@ -104,12 +104,12 @@ Each has walkable, buildable, walk-speed and modification-speed multipliers, tex
 **Terraforming, terrain mesh and terrain shader**: see **TERRAIN.md**. It covers generation, edge shaping, unexplored tiles, terraforming
 (including the neighbouring tiles re-shaping, #29), the mesh, normals, the blend shader and lighting, and which behaviour is expected.
 
-Other systems: `FogOfWar` + `Math/Vision Casting` (tower vision radius), `MiniMap`, `IntervalActionPipeline` (spreads per-map work across frames).
+Other systems: `Math/Vision Casting` (tower vision radius; newly seen tiles reveal through the terrain shader, see TERRAIN.md → Unexplored tiles), `MiniMap`, `IntervalActionPipeline` (spreads per-map work across frames).
 
 **Scene backdrop and lighting**: GameScene uses the MilkyWay skybox (`Tools/set-game-skybox.cs`). Lighting comes from `Tools/set-game-lighting.cs` (#27):
 a Realtime sun (50° up from the east, 240°, warm, 0.8, **soft shadows**, #41) and a cool `Fill Light` (0.45) from the opposite side (vertex/SH, no shadows).
 Shadow distance is 1100 on every quality level with shadows (camera 150–350 up, far plane 1050), and Standalone builds default to Very High like the editor.
-`WorldBoundary` and `FogOfWarPrefab` don't cast or receive shadows (the boundary box shadowed the whole map). Cost: about +0.1–0.2 ms median per frame at 1080p.
+`WorldBoundary` doesn't cast or receive shadows (the boundary box shadowed the whole map). Cost: about +0.1–0.2 ms median per frame at 1080p.
 **Post-processing (#46):** Post Processing v2 (`com.unity.postprocessing` 3.5.4). A `PostProcessLayer` on the main camera (its AA off, since MSAA 4x is on) and a
 global `Post Processing` volume use `Assets/Game Management/GamePostProcessing.asset`: MSVO ambient occlusion 0.6, colour grading (LDR, contrast +8,
 saturation +6) and bloom 0.5 above HDR 1.1 (only the water sheen). Built by `Tools/set-game-postprocessing.cs`. Cost: about +0.6–0.8 ms median at 1080p.

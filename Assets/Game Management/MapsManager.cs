@@ -11,8 +11,6 @@ public class MapsManager : MonoBehaviour {
 
     public GameObject mapBoundaryObject;
 
-    public GameObject fogOfWarPrefab;
-
     [HideInInspector]
     public int horizontalMapCount;
     [HideInInspector]

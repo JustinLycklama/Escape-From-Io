@@ -22,7 +22,7 @@ public class ShipTelemetry : Building {
 
     protected override void CompleteBuilding() {
         ResearchSingleton.sharedInstance.visionRadiusAddiiton = 2;
-        Script.Get<BuildingManager>().RecalcluateSightStatuses();
+        Script.Get<BuildingManager>().RecalcluateSightStatuses(transform.position);   // the reveal spreads from the telemetry (#47)
 
         Script.Get<NotificationPanel>().AddNotification(new NotificationItem("Tower sight increased from 3 to 5!", NotificationType.TaskComplete, transform));
     }

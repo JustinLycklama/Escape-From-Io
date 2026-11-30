@@ -3,8 +3,8 @@
 // Slopes facing away from the sun used to get only the flat ambient and read as black. Safe to re-run.
 //
 // #41 shadows: the sun casts soft shadows. It was front-lit from behind the camera (330°), which hid every cast shadow behind
-// its mountain; side light from the east (240°, 50° up) shows them. The world boundary hologram and the fog-of-war cubes
-// don't cast or receive (the boundary box shadowed the whole map). Shadow distance 1100 covers the whole view at any zoom
+// its mountain; side light from the east (240°, 50° up) shows them. The world boundary hologram
+// doesn't cast or receive (the box shadowed the whole map). Shadow distance 1100 covers the whole view at any zoom
 // (camera 150-350 up, far plane 1050), and Standalone builds default to Very High like the editor (was Very Low).
 // Measured cost: about +0.1-0.2 ms median frame time at 1920x1080.
 using UnityEditor;
@@ -46,11 +46,6 @@ RenderSettings.ambientGroundColor = new Color(0.26f, 0.25f, 0.27f);
 
 // #41: things that must not cast shadows
 foreach (var r in GameObject.Find("WorldBoundary").GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; EditorUtility.SetDirty(r); }
-const string fogPath = "Assets/Map Generation/FogOfWarPrefab.prefab";
-var fog = PrefabUtility.LoadPrefabContents(fogPath);
-foreach (var r in fog.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; }
-PrefabUtility.SaveAsPrefabAsset(fog, fogPath);
-PrefabUtility.UnloadPrefabContents(fog);
 
 // #41: shadow distance on every level with shadows, and Very High as the Standalone default
 var quality = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0]);

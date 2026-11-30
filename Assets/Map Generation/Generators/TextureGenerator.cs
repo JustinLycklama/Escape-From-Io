@@ -90,9 +90,18 @@ public class TextureGenerator : MonoBehaviour {
 
     // Texture index of the water terrain type, for the terrain shader's water look (#45); -1 if there is none
     public int WaterTextureIndex() {
+        return RegionTextureIndex(RegionType.Type.Water);
+    }
+
+    // Texture index of the Unknown terrain type: the look a tile has until the reveal front passes it (#47)
+    public int UnknownTextureIndex() {
+        return RegionTextureIndex(RegionType.Type.Unknown);
+    }
+
+    private int RegionTextureIndex(RegionType.Type regionType) {
         TerrainManager terrainManager = Script.Get<TerrainManager>();
         for(int i = 0; i < terrainManager.terrainTypes.Length; i++) {
-            if(terrainManager.terrainTypes[i].regionType == RegionType.Type.Water) {
+            if(terrainManager.terrainTypes[i].regionType == regionType) {
                 return i;
             }
         }

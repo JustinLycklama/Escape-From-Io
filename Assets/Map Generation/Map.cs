@@ -83,7 +83,7 @@ public class Map : ActionableItem, MasterTaskUpdateDelegate {
         mapContainer.ResizeBoxColliderAt(layoutCoordinate);
 
         // Recalculate Sight
-        Script.Get<BuildingManager>().RecalcluateSightStatuses();
+        Script.Get<BuildingManager>().RecalcluateSightStatuses(new WorldPosition(new MapCoordinate(layoutCoordinate)).vector3);   // the reveal spreads from here (#47)
 
         // Update pathfinding grid
         Script.Get<PathfindingGrid>().UpdateGrid(this, layoutCoordinate);
