@@ -12,6 +12,7 @@ Shader "Custom/TerrainSelectionMobile" {
 	Properties{
 		_MainTex("Base (RGB)", 2D) = "white" {}
 		[NoScaleOffset] _BumpMap("Normalmap", 2D) = "bump" {}
+		_SpecColor("Specular colour (water highlight, #45)", Color) = (1, 0.97, 0.9, 1)
 	}
 
 	SubShader{
@@ -19,7 +20,8 @@ Shader "Custom/TerrainSelectionMobile" {
 		LOD 250
 
 		CGPROGRAM
-		#pragma surface surf Lambert noforwardadd vertex:vert
+		// BlinnPhong (#45): with Gloss 0 it lights exactly like Lambert, so only water (Gloss > 0) gets a highlight
+		#pragma surface surf BlinnPhong noforwardadd vertex:vert
 		// 3.5 for texture arrays. Note UnpackScaleNormal only applies its scale at target >= 3.0; the old shader passed 1000
 		// at the default target, where it was ignored, so the bump strength here is 1 to keep the same look.
 		#pragma target 3.5
@@ -60,6 +62,13 @@ Shader "Custom/TerrainSelectionMobile" {
 		static const float minimumWeight = 0.004;    // skip sampling tiles below this (normalized) weight
 		static const float heightSoftness = 0.025;   // half-width of the fade at a height band edge (0.025 = 2.5 world units, #36)
 		static const float tintEdge = 0.04;          // selection / action tints fade in over this distance inside their tile (#38)
+
+		// Water look (#45): a sun highlight on a slowly scrolling ripple. Water texture index from MapContainer.SetupMaterialShader.
+		float waterTextureIndex;
+		static const float waterShininess = 0.1;    // o.Specular (exponent = 128 x this): lower is a broader sheen
+		static const float waterGloss = 0.8;         // highlight strength
+		static const float rippleSpeed = 6.0;        // world units per second each ripple layer scrolls
+		static const float rippleStrength = 1.0;     // how much of the scrolled ripple replaces the still bump
 
 		struct Input
 		{
@@ -205,6 +214,7 @@ Shader "Custom/TerrainSelectionMobile" {
 			float3 albedo = 0;
 			float3 normal = 0;
 			float usedWeight = 0;
+			float waterWeight = 0;
 
 			[unroll]
 			for (int j = 0; j < 9; j++) {
@@ -218,15 +228,30 @@ Shader "Custom/TerrainSelectionMobile" {
 
 					float scale = indexScale[textureIndex];
 					float3 colour = triplanar(IN.worldPos, dpdx, dpdy, scale, blendAxes, textureIndex);
+					half3 bump = triplanarBump(IN.worldPos, dpdx, dpdy, worldNormal, scale, blendAxes, textureIndex);
+
+					// Water (#45): two copies of its bump scrolling in different directions make a moving ripple
+					if (textureIndex == (int)waterTextureIndex) {
+						float t = _Time.y * rippleSpeed;
+						half3 rippleA = triplanarBump(IN.worldPos + float3(t, 0, t * 0.6), dpdx, dpdy, worldNormal, scale, blendAxes, textureIndex);
+						half3 rippleB = triplanarBump(IN.worldPos + float3(-t * 0.8, 0, t * 0.3), dpdx, dpdy, worldNormal, scale * 1.37, blendAxes, textureIndex);
+						bump = normalize(lerp(bump, normalize(rippleA + rippleB), rippleStrength));
+						waterWeight += weight;
+					}
 
 					albedo += colour * weight;
-					normal += triplanarBump(IN.worldPos, dpdx, dpdy, worldNormal, scale, blendAxes, textureIndex) * weight;
+					normal += bump * weight;
 					usedWeight += weight;
 				}
 			}
 
 			usedWeight = max(usedWeight, 1e-5);
 			o.Albedo = albedo / usedWeight;
+
+			// Water highlight (#45): BlinnPhong with Gloss 0 is Lambert, so land is unchanged
+			float water = waterWeight / usedWeight;
+			o.Specular = waterShininess;
+			o.Gloss = water * waterGloss;
 
 			// Selection and queued-action tints belong to the tile that owns this point (#38), never a neighbour's blend weight.
 			// They fade in over tintEdge inside the tile, so the edge is soft but the tint stays on its own tile.

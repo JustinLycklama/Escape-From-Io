@@ -658,6 +658,8 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         mapMaterial.SetFloatArray("heightLow", heightLow);
         mapMaterial.SetFloatArray("heightHigh", heightHigh);
 
+        mapMaterial.SetFloat("waterTextureIndex", texGen.WaterTextureIndex());   // #45
+
         mapMaterial.SetColor("gridLineColor", tileGridLineColor);
         mapMaterial.SetFloat("gridLineWidth", tileGridLineWidth);
         
