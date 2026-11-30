@@ -51,3 +51,17 @@ Judged on all three seeds, with and without grid lines.
 - **Water** is flat with a straight edge and no rim.
 - **Mountains:** decide whether region walls stay tile-aligned blocks (clear gameplay readability) or get rougher silhouettes *within* their own tile.
 - **Shadows on** (sun), at a distance that covers the default camera.
+
+**Decisions (2026-11-29):**
+- F3: unexplored tiles not being clickable is **intended**. #39 only covers wrong picks on explored terrain.
+- F4: tile-aligned mountain blocks are **intended**. #42 is closed, and phase 2 has no generation work. The faint creases between two
+  mountain tiles are a shading detail for phase 4.
+- F6: shadows are wanted **if they're cheap**. #41 has to measure the frame cost and keep it low.
+- F7: the unexplored area becomes a proper **fog of war**: covered, not just black. That's a later style decision (#24) and stays after #37.
+
+## Phase 3
+
+- **#38 tile ownership (2026-11-29):** the owning tile's texture is no longer height-masked, the neighbour cross-fade is narrowed
+  (`blendFalloff` 0.07 → 0.03), and selection and action tints apply to the owning tile only. Compared on all three seeds
+  (`04`, `05`, `08`, `09`): the tint stays inside its tile, mountain slopes show rock to their foot, and ground textures no longer bleed
+  into each other. The pale water rim (F5) is mostly gone as a side effect.

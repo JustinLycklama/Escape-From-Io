@@ -91,19 +91,24 @@ doing something described here, that's a bug. Code is in `Assets/Map Generation/
 - Triplanar sampling of a texture array, one layer per terrain type. Per-container data:
   - `layoutTextures`: 7×7, the tiles plus the overhang ring, -1 = no tile.
   - `indexPriority` and `indexScale`.
-  - `selection` and `actionAtIndex` (tints).
+  - `selection` and `actionAtIndex` (tints, owning tile only since #38).
 - **Blending (#26):** each pixel blends the 3×3 surrounding tiles.
   - The weight is `exp(-(distance to the tile's square − priority × priorityReach) / blendFalloff)`.
   - The blend is continuous across edges and round at corners.
-  - **Tuning (#36):** `blendFalloff` 0.07 tile gives a soft cross-fade of about 1–2 samples between neighbouring textures. `priorityReach` is 0:
+  - **Tuning (#38):** `blendFalloff` 0.03 tile keeps the cross-fade to a narrow band at the boundary (under one sample on each side).
+    #36 had 0.07, which spread every tile's look about a tenth of a tile into its neighbours. `priorityReach` is 0:
     before #35 it pushed higher regions past their edge to cover the straddling cliff quad; now slopes sit inside their own tile.
-  - Albedo, the selection and action tints, and bump all blend together.
-- **Height bands (#31):** each texture is also faded outside its region's height band (`heightLow`/`heightHigh` per texture index,
+  - Albedo and bump blend together.
+- **Tile ownership (#38):** a point belongs to the tile under it (`floor(layoutCoordinate)`).
+  - The owning tile's texture is never height-masked, so a mountain's slope shows rock all the way to its foot.
+  - **Selection and action tints** apply to the owning tile only, fading in over `tintEdge` (0.04 tile) inside it. They no longer follow
+    the texture blend weights, which put the tint on the neighbouring mountain's slope.
+  - **Expected:** with grid lines on, each tile's texture and tint stay inside its lines apart from a thin cross-fade at the line.
+- **Height bands (#31):** each *neighbour's* texture is also faded outside its region's height band (`heightLow`/`heightHigh` per texture index,
   from `TextureGenerator.HeightBandLists`). The band edge between two regions sits 0.01 (1 world unit) above the lower region's plateau.
   **Expected:** water only below the water surface, ground on its plateau and on banks, rock only where a cliff rises above the ground.
   Without this the purely horizontal blend put water up banks and rock out onto flat ground. Flat ground-to-ground edges are unaffected.
-  A tiny weight floor keeps a valid blend when every candidate is out of band (e.g. mid-terraform). `heightSoftness` 0.025 (2.5 world units)
-  fades ground into rock up a mountain's lower slope, and water into the bank, instead of a hard line (#36).
+  A tiny weight floor keeps a valid blend when every candidate is out of band (e.g. mid-terraform). `heightSoftness` is 0.025 (2.5 world units).
 - **Projection (#28):** triplanar weights come from the triangle's real facing (`ddx`/`ddy` of world position), not the creased vertex
   normal. Otherwise cliff faces get the top-down projection and the texture stretches.
 - **Bump (#27):** the blended bump normal is world space and is converted to tangent space with a frame passed from `vert`.
