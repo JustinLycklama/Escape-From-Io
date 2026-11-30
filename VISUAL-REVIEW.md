@@ -106,3 +106,6 @@ Judged on all three seeds, with and without grid lines.
 - **#45 water (2026-11-29):** water tiles get a broad sun highlight on a scrolling ripple (BlinnPhong, land at Gloss 0). Four
   highlight strengths were compared on seed 2002 (`05`, `00`); 0.1 / 0.8 reads as wet without turning milky. A pixel diff against the
   post-#44 captures changes only water tiles and the moving robots.
+- **#46 post-processing (2026-11-29):** Post Processing v2 with ambient occlusion (MSVO 0.6), mild colour grading and a little bloom.
+  A/B in one session (off / AO / grading / all): AO grounds cliff bases and robots, grading adds a little contrast, and bloom only
+  touches the water sheen. Cost about +0.6–0.8 ms median at 1080p. The post-#46 captures are the current reference set.
