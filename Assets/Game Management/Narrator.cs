@@ -299,7 +299,7 @@ public class Narrator : MonoBehaviour, CanSceneChangeDelegate, SceneChangeListen
             while(animatePercent < 1) {
                 animatePercent = animationChunk.Item2();
 
-                playerBehaviour.PanCameraToPosition(spawnWorldPosition.vector3, Mathf.Lerp(animationBaseline, animationTopline, animatePercent), false);
+                playerBehaviour.PanCameraToPosition(spawnWorldPosition.vector3, Mathf.Lerp(animationBaseline, animationTopline, animatePercent) * PlayerBehaviour.startZoomPercent, false);   // the intro ends at the default zoom (#44)
                 yield return null;
             }
 
@@ -327,7 +327,7 @@ public class Narrator : MonoBehaviour, CanSceneChangeDelegate, SceneChangeListen
         while(animatePercent < 1) {
             animatePercent += Time.deltaTime / (MapContainer.fogOfWarFadeOutDuration + 1);
 
-            playerBehaviour.PanCameraToPosition(spawnWorldPosition.vector3, Mathf.Lerp(animationBaseline, animationTopline, animatePercent), false);
+            playerBehaviour.PanCameraToPosition(spawnWorldPosition.vector3, Mathf.Lerp(animationBaseline, animationTopline, animatePercent) * PlayerBehaviour.startZoomPercent, false);   // the intro ends at the default zoom (#44)
             yield return null;
         }
 

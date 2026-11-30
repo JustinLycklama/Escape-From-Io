@@ -219,6 +219,8 @@ between 0.2 and 4 per minute. `evolution` ramps 0→1 over 25 minutes and scales
 - `PlayerBehaviour`: camera and hotkeys on the **Input System** (#8). The project uses input handling "Both", because vendor scripts still call legacy `Input`;
   first-party code uses only the Input System. Controls: WASD/arrows pan, middle-drag pans (grab the ground), the wheel zooms, left-click selects,
   Space pauses, Q/E/Escape are hotkeys (Escape also works in the tutorial). Camera motion uses unscaled time.
+  **Framing (#44):** the camera looks down at `cameraPitch` 50° (set in `Start`), zooms between 150 and 350 up, and the intro ends at
+  `startZoomPercent` 0.75 (300 up). Pans pull back `(height − target.y) / tan(pitch)`, so the target sits at the screen centre.
   **Left-click picks the tile whose visible surface is under the cursor** (#39): `MapsManager.TileUnderRay` marches the ray against
   `MapGenerator.GetHeightAt` (the same surface as the mesh). A tile is clickable only once it has its box colliders
   (`MapContainer.HasCollidersAt`), so unexplored tiles stay unclickable by design. The box colliders use averaged heights and

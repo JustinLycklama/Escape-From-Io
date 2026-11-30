@@ -13,6 +13,7 @@ How to capture the same views of the same map before and after a visual change, 
 **Reference seeds:** 1001, 2002 and 3003. Views are placed relative to the spawn tile, so they stay the same across runs and across code
 changes that don't alter generation:
 
+0. `00-default`: the game's starting framing (`PlayerBehaviour.startZoomPercent`, added in #44)
 1. `01-overview`, `02-spawn`, `03-spawn-close`: spawn at three zoom levels
 2. `04-mountain-foot`, `05-water-bank`, `06-ground-ground`: the nearest region boundary of each kind (`06` only where one exists)
 3. `07-container-seam`: the nearest map-container boundary with revealed tiles on both sides
@@ -96,3 +97,9 @@ Judged on all three seeds, with and without grid lines.
     Hard vs soft, and 2 vs 4 cascades, made no measurable or visible difference.
   - Peaks shadowing a flatter mountain wall behind them read as soft dark blobs. They're real shadows, not resolution artifacts (unchanged with 4 cascades or Very High resolution).
   - Standalone builds now default to Very High, so a build matches these captures.
+
+## Phase 6
+
+- **#44 camera framing (2026-11-29):** the game starts 300 up at a 50° pitch (was 350 and 40°), picked from an A/B of four framings
+  in the Game view. All review views now use the game's pitch, so **captures from before #44 aren't comparable** with later ones;
+  the post-#44 captures are the new baseline. Click picking at the new angle: 0.1% wrong (seed 1001, default view).
