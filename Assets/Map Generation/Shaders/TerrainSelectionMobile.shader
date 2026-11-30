@@ -8,9 +8,10 @@
 // #38 tile ownership: the point's own tile always shows its texture (no height mask on it), neighbours only fade in within a
 // narrow band at the boundary, and selection / action tints apply to the owning tile only.
 //
-// #47 reveal: a tile being revealed (Unknown -> its real type) shows the Unknown look until a noisy front, spreading from where
-// sight opened (the mined gap, a new tower), passes over it. A cyan line marks the front. No separate fog mesh: heights are
-// already final before a reveal (#28), so only the texture changes.
+// #47 reveal / #24 fog of war: a tile being revealed (Unknown -> its real type) stays fog until a noisy front, spreading from
+// where sight opened, passes over it. The fog and the front's cyan line are drawn by the TerrainFog overlay (the container's
+// second material); this shader draws only the terrain, blended from the tiles that are shown. TerrainCommon.cginc holds
+// what both share.
 
 Shader "Custom/TerrainSelectionMobile" {
 	Properties{
@@ -30,23 +31,11 @@ Shader "Custom/TerrainSelectionMobile" {
 		// at the default target, where it was ignored, so the bump strength here is 1 to keep the same look.
 		#pragma target 3.5
 
-		float2 mapLayout;
-		float tileSize;
+		#include "TerrainCommon.cginc"
 
-		float4 mapOffset;
-
-		// Given a layout width and height of 5, plus 2 for overhang in each direction
-		float layoutTextures[7*7];
 		UNITY_DECLARE_TEX2DARRAY(baseTextures);
 		UNITY_DECLARE_TEX2DARRAY(bumpMapTextures);
-
-		float indexPriority[20];
 		float indexScale[20];
-
-		// Height band per texture index, in mesh-local height (normalized 0..1), set by MapContainer.SetupMaterialShader (#31).
-		// A texture only shows between its low and high edge: water below the water line, ground on its plateau, rock above it.
-		float heightLow[20];
-		float heightHigh[20];
 
 		// Max width / height per map is 10x10
 		float actionAtIndex[10*10];
@@ -60,11 +49,6 @@ Shader "Custom/TerrainSelectionMobile" {
 		float4 gridLineColor;
 		float gridLineWidth;
 
-		// Blend tuning, in layout-tile units (one tile is tileSize height samples, so 0.1 = one sample)
-		static const float blendFalloff = 0.03;     // exponential falloff distance of a neighbour's influence (#38: narrow band at the boundary; #36 had 0.07)
-		static const float priorityReach = 0.0;      // push higher regions past their edge; 0 since #35 keeps slopes inside their own tile
-		static const float minimumWeight = 0.004;    // skip sampling tiles below this (normalized) weight
-		static const float heightSoftness = 0.025;   // half-width of the fade at a height band edge (0.025 = 2.5 world units, #36)
 		static const float tintEdge = 0.04;          // selection / action tints fade in over this distance inside their tile (#38)
 
 		// Water look (#45): a sun highlight on a slowly scrolling ripple. Water texture index from MapContainer.SetupMaterialShader.
@@ -73,20 +57,6 @@ Shader "Custom/TerrainSelectionMobile" {
 		static const float waterGloss = 0.8;         // highlight strength
 		static const float rippleSpeed = 6.0;        // world units per second each ripple layer scrolls
 		static const float rippleStrength = 1.0;     // how much of the scrolled ripple replaces the still bump
-
-		// Reveal (#47), per tile of the 7x7 layout (with overhang), set by MapContainer while a reveal animates.
-		// revealRadius < 0: not revealing, draw the tile's texture as is. Otherwise the front's distance (world units) from
-		// revealOrigin.xy (world x, z): points nearer than it (plus noise) show the real texture, farther ones the Unknown look.
-		float revealRadius[7*7];
-		float4 revealOrigin[7*7];
-		float unknownTextureIndex;
-		static const float revealNoiseReach = 45.0;     // world units the noise pushes the front back (a tile is ~100)
-		static const float revealSoftness = 4.0;        // world units the texture takes to fade in behind the front
-		static const float revealLineWidth = 2.5;       // world units, falloff of the line on either side of the front
-		static const float revealTrailLength = 20.0;    // world units of faint glow left behind the front
-		static const float3 revealLineColour = float3(0.1, 1.4, 2.0);   // HDR cyan: above the bloom threshold (#46)
-		static const float revealTrailStrength = 0.05;
-		static const float revealGlowSpill = 0.08;      // tile units the glow fades over past a revealing tile's edge
 
 		struct Input
 		{
@@ -112,13 +82,8 @@ Shader "Custom/TerrainSelectionMobile" {
 			o.frameTangent = UnityObjectToWorldDir(v.tangent.xyz);
 			o.frameBinormal = cross(o.frameNormal, o.frameTangent) * v.tangent.w * unity_WorldTransformParams.w;
 
-			float4 vertex = v.vertex;
-
-			float layoutCoordinateX = ((vertex.x - mapOffset.r) / (tileSize));
-			float layoutCoordinateY = ((-vertex.z - mapOffset.b) / (tileSize));
-
-			o.layoutCoordinate = float2(layoutCoordinateX + 1, layoutCoordinateY + 1);
-			o.localHeight = vertex.y;
+			o.layoutCoordinate = LayoutCoordinateOf(v.vertex);
+			o.localHeight = v.vertex.y;
 		}
 
 		/* Surface Helpers */
@@ -163,31 +128,6 @@ Shader "Custom/TerrainSelectionMobile" {
 			);
 		}
 
-		// Distance from point p to the unit square [tile, tile + 1], in tile units (0 inside)
-		float distanceToTile(float2 p, float2 tile) {
-			float2 outside = max(max(tile - p, p - (tile + 1)), 0);
-			return length(outside);
-		}
-
-		// Value noise for the reveal front (#47): world-space, so it's continuous across tiles and containers
-		float hash21(float2 p) {
-			p = frac(p * float2(123.34, 456.21));
-			p += dot(p, p + 45.32);
-			return frac(p.x * p.y);
-		}
-
-		float valueNoise(float2 p) {
-			float2 i = floor(p);
-			float2 f = frac(p);
-			float2 u = f * f * (3 - 2 * f);
-			return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + 1), u.x), u.y);
-		}
-
-		// 0..1: two octaves, large lobes with a ragged edge
-		float frontNoise(float2 xz) {
-			return valueNoise(xz / 55.0) * 0.7 + valueNoise(xz / 14.0) * 0.3;
-		}
-
 		/* Surf */
 
 		void surf(Input IN, inout SurfaceOutput o) {
@@ -211,60 +151,19 @@ Shader "Custom/TerrainSelectionMobile" {
 			float2 p = IN.layoutCoordinate;
 			int2 centre = int2(floor(p));
 
-			// Pass 1: weights for the 3x3 neighbourhood
+			// Pass 1: weights for the 3x3 neighbourhood (TerrainCommon.cginc)
 			float weights[9];
 			int indices[9];
 			int layoutIndices[9];
-			float glowCloseness = 0;
-			int glowIndex = -1;
-			float totalWeight = 0;
+			float totalWeight;
+			TileWeights(p, IN.localHeight, weights, indices, layoutIndices, totalWeight);
 
-			[unroll]
-			for (int i = 0; i < 9; i++) {
-				int2 tile = centre + int2(i % 3 - 1, i / 3 - 1);
-
-				bool inMap = tile.x >= 0 && tile.y >= 0 && tile.x < mapLayout.x && tile.y < mapLayout.y;
-				int layoutIndex = tile.y * mapLayout.x + tile.x;
-				int textureIndex = inMap ? (int)layoutTextures[layoutIndex] : -1;
-
-				float weight = 0;
-				if (textureIndex >= 0) {
-					float reach = indexPriority[textureIndex] * priorityReach;
-					weight = exp(-(distanceToTile(p, tile) - reach) / blendFalloff);
-
-					// Height band (#31): the distance blend is purely horizontal, so near a bank or cliff foot it put water up the
-					// bank and rock out onto flat ground. Fade each *neighbour's* texture outside its region's heights. The owning
-					// tile is exempt (#38): since #35 a tile's slope lies inside the tile, so masking it handed the lower part of a
-					// mountain's own slope to the ground tile next to it. The small floor keeps a valid blend if every candidate is
-					// out of band.
-					if (i != 4) {
-						float h = IN.localHeight;
-						float inBand = smoothstep(heightLow[textureIndex] - heightSoftness, heightLow[textureIndex] + heightSoftness, h)
-							* (1 - smoothstep(heightHigh[textureIndex] - heightSoftness, heightHigh[textureIndex] + heightSoftness, h));
-						weight *= inBand + 0.001;
-					}
-				}
-
-				weights[i] = weight;
-				indices[i] = textureIndex;
-				layoutIndices[i] = inMap ? layoutIndex : -1;
-
-				// Reveal glow (#47): the nearest revealing tile around this point, faded with distance so the line spills a little
-				// past a revealing tile into the tiles that stay unexplored instead of stopping flat at their edge
-				if (inMap && revealRadius[layoutIndex] >= 0) {
-					float closeness = exp(-distanceToTile(p, tile) / revealGlowSpill);
-					if (closeness > glowCloseness) {
-						glowCloseness = closeness;
-						glowIndex = layoutIndex;
-					}
-				}
-				totalWeight += weight;
-			}
-
-			// Pass 2: blend albedo and bump of every tile with meaningful weight
+			// Pass 2: blend albedo and bump of every tile with meaningful weight. Albedo only counts what's shown: the fog overlay
+			// covers the rest with alpha = the fogged share, so the terrain under it must be the shown tiles' colour on its own.
 			float3 albedo = 0;
 			float3 normal = 0;
 			float usedWeight = 0;
+			float shownWeight = 0;
 			float waterWeight = 0;
 			float noise = -1;   // the front noise, computed once, only if some tile here is revealing
 
@@ -278,6 +177,15 @@ Shader "Custom/TerrainSelectionMobile" {
 						continue;
 					}
 
+					usedWeight += weight;
+
+					// Fog of war (#24, #47): nothing to sample for what's still hidden
+					float shown = TileShown(IN.worldPos, layoutIndices[j], textureIndex, noise);
+					if (shown <= 0) {
+						normal += worldNormal * weight;
+						continue;
+					}
+
 					float scale = indexScale[textureIndex];
 					float3 colour = triplanar(IN.worldPos, dpdx, dpdy, scale, blendAxes, textureIndex);
 					half3 bump = triplanarBump(IN.worldPos, dpdx, dpdy, worldNormal, scale, blendAxes, textureIndex);
@@ -288,46 +196,20 @@ Shader "Custom/TerrainSelectionMobile" {
 						half3 rippleA = triplanarBump(IN.worldPos + float3(t, 0, t * 0.6), dpdx, dpdy, worldNormal, scale, blendAxes, textureIndex);
 						half3 rippleB = triplanarBump(IN.worldPos + float3(-t * 0.8, 0, t * 0.3), dpdx, dpdy, worldNormal, scale * 1.37, blendAxes, textureIndex);
 						bump = normalize(lerp(bump, normalize(rippleA + rippleB), rippleStrength));
-						waterWeight += weight;
+						waterWeight += weight * shown;
 					}
 
-					// Reveal (#47): ahead of the front the tile still looks Unknown. Per blended tile, so a revealing tile's
-					// neighbour band follows the same front.
-					float radius = revealRadius[layoutIndices[j]];
-					if (radius >= 0) {
-						if (noise < 0) {
-							noise = frontNoise(IN.worldPos.xz);
-						}
-						float ahead = radius - (distance(IN.worldPos.xz, revealOrigin[layoutIndices[j]].xy) + noise * revealNoiseReach);
-						float shown = smoothstep(0, revealSoftness, ahead);
-						if (shown < 1) {
-							int unknownIndex = (int)unknownTextureIndex;
-							float3 unknownColour = triplanar(IN.worldPos, dpdx, dpdy, indexScale[unknownIndex], blendAxes, unknownIndex);
-							colour = lerp(unknownColour, colour, shown);
-						}
-					}
-
-					albedo += colour * weight;
+					albedo += colour * weight * shown;
+					shownWeight += weight * shown;
 					normal += bump * weight;
-					usedWeight += weight;
 				}
 			}
 
 			usedWeight = max(usedWeight, 1e-5);
-			o.Albedo = albedo / usedWeight;
-			o.Emission = 0;
-			if (glowIndex >= 0) {
-				if (noise < 0) {
-					noise = frontNoise(IN.worldPos.xz);
-				}
-				float ahead = revealRadius[glowIndex] - (distance(IN.worldPos.xz, revealOrigin[glowIndex].xy) + noise * revealNoiseReach);
-				float frontLine = exp(-abs(ahead) / revealLineWidth);
-				float trail = ahead > 0 ? exp(-ahead / revealTrailLength) * revealTrailStrength : 0;
-				o.Emission = revealLineColour * (frontLine + trail) * glowCloseness;
-			}
+			o.Albedo = albedo / max(shownWeight, 1e-5);
 
 			// Water highlight (#45): BlinnPhong with Gloss 0 is Lambert, so land is unchanged
-			float water = waterWeight / usedWeight;
+			float water = waterWeight / max(shownWeight, 1e-5);
 			o.Specular = waterShininess;
 			o.Gloss = water * waterGloss;
 

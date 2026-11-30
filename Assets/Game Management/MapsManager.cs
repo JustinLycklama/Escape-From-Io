@@ -98,7 +98,11 @@ public class MapsManager : MonoBehaviour {
                 MeshRenderer renderer = mapContainerObject.AddComponent<MeshRenderer>();
                 mapContainerObject.AddComponent<MeshFilter>();
 
-                renderer.material = new Material(Shader.Find("Custom/TerrainSelectionMobile"));
+                // The terrain, and the fog of war drawn over it in the transparent queue (#24, see TerrainFog.shader)
+                renderer.sharedMaterials = new Material[] {
+                    new Material(Shader.Find("Custom/TerrainSelectionMobile")),
+                    new Material(Shader.Find("Custom/TerrainFog"))
+                };
 
                 mapContainer.SetMapPosition(x, y, mapRect);
 
