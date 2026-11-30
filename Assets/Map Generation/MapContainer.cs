@@ -50,14 +50,12 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
 
     LayerMask boxColliderLayer;
 
-    // Fog of War
-    GameObject fogOfWarPrefab;
-    FogOfWar[,] fogOfWarMap;
-    public static float fogOfWarFadeInSeconds = 0.75f;
-    public static float fogOfWarFadeOutDuration = 1.5f;
-
-    const float extraFeaturePointOffset = 5f;
-    Color fogStarterMaterialColor;
+    // Reveal (#47): when tiles come into sight, the terrain shader shows them as Unknown until a front spreading from where
+    // sight opened passes over them. Per tile of the 7x7 layout (with overhang): the front's radius in world units (-1 = not
+    // revealing) and its origin (world x, z). Neighbour containers mirror the radius on their overhang ring.
+    public const float revealDuration = 3f;
+    float[] revealRadius;
+    Vector4[] revealOrigin;
 
     // Behaviours
     Constants constants;
@@ -86,12 +84,6 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         selectionManager.RegisterForNotifications(this);
         boxColliderLayer = LayerMask.NameToLayer("TerrainBoxCollider");
 
-        fogOfWarPrefab = mapsManager.fogOfWarPrefab;
-        fogOfWarMap = new FogOfWar[constants.layoutMapWidth, constants.layoutMapHeight];
-
-        fogStarterMaterialColor = Color.black;
-        fogStarterMaterialColor.a = 0f;
-
         featuresWidthPerMap = constants.layoutMapWidth * constants.featuresPerLayoutPerAxis;
         featuresHeightPerMap = constants.layoutMapHeight * constants.featuresPerLayoutPerAxis;
 
@@ -102,6 +94,12 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         textureIndexList = new float[mapWidthWithOverhang * mapHeightWithOverhang];
         for(int i = 0; i < textureIndexList.Length; i++) {
             textureIndexList[i] = -1;
+        }
+
+        revealRadius = new float[mapWidthWithOverhang * mapHeightWithOverhang];
+        revealOrigin = new Vector4[mapWidthWithOverhang * mapHeightWithOverhang];
+        for(int i = 0; i < revealRadius.Length; i++) {
+            revealRadius[i] = -1;
         }
 
         gameObject.isStatic = true;
@@ -164,7 +162,7 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
 
             boxColliderArray = new BoxCollider[width, height][,];
 
-            // We will create box colliders as fog of war disappears
+            // Box colliders are created as tiles are revealed (StatusEffectMapUpdated)
             //StartCoroutine(AddBoxColliders());
         }
 
@@ -381,143 +379,6 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
     }
 
     /*
-     * Fog of War
-     * */
-
-    /*private void SetupFogOfWar() {       
-        Constants constants = Script.Get<Constants>();
-
-        int width = constants.layoutMapWidth;
-        int height = constants.layoutMapHeight;
-
-        fogOfWarMap = new FogOfWar[width, height];
-
-        float boxSizeX = constants.featuresPerLayoutPerAxis;
-        float boxSizeZ = constants.featuresPerLayoutPerAxis;
-
-        float halfTotalWidth = boxSizeX * width / 2f;
-        float halfTotalHeight = boxSizeZ * height / 2f;
-
-        Color materialColor = Color.black;
-        materialColor.a = 0.0f;
-
-        MapsManager mapsManager = Script.Get<MapsManager>();
-        MapGenerator mapGenerator = Script.Get<MapGenerator>();
-
-        GameObject prefab = mapsManager.fogOfWarPrefab;
-
-        const float featurePointOffset = 5f;
-
-        int featuresWidthPerMap = constants.layoutMapWidth * constants.featuresPerLayoutPerAxis;
-        int featuresHeightPerMap = constants.layoutMapHeight * constants.featuresPerLayoutPerAxis;
-
-        for(int x = 0; x < width; x++) {
-            for(int y = 0; y < height; y++) {
-
-                if (fogOfWarMap[x, y] == null) {
-                    GameObject newCube = Instantiate(prefab);
-                    newCube.name = "Fog " + x + ", " + y;
-
-                    fogOfWarMap[x, y] = newCube.GetComponent<FogOfWar>();
-                }
-
-                FogOfWar fog = fogOfWarMap[x, y];
-
-                float xOffset = 0;
-                float yOffset = 0;
-
-                int startX = (mapX * featuresWidthPerMap) + (x * constants.featuresPerLayoutPerAxis);
-                int tileWidth = constants.featuresPerLayoutPerAxis;
-
-                int startY = (mapY * featuresHeightPerMap) + (y * constants.featuresPerLayoutPerAxis);
-                int tileHeight = constants.featuresPerLayoutPerAxis;
-
-                float[,] tileNoiseMap = MapGenerator.RangeSubset(fullOriginalFinalNoiseMap, startX, startY, tileWidth, tileHeight);
-                MeshData fogMesh = MeshGenerator.GenerateTerrainMesh(tileNoiseMap);
-
-                fog.meshFilter.mesh = fogMesh.FinalizeMesh();
-                fog.meshRenderer.material.color = materialColor;
-
-                LayoutCoordinate layoutCoordinate = new LayoutCoordinate(x, y, this);
-                MapCoordinate mapCoordinate = new MapCoordinate(layoutCoordinate);
-                WorldPosition worldPosition = new WorldPosition(mapCoordinate);
-
-                Vector3 cubePosition = worldPosition.vector3;
-                 
-                fog.transform.SetParent(transform);
-                fog.transform.position = new Vector3(cubePosition.x + xOffset, 1f, cubePosition.z + yOffset);
-                fog.transform.localScale = new Vector3(1, 0.33f, 1);
-            }
-        }
-    }*/
-
-    private IEnumerator CreateFogOfWarAt(int x, int y, Action completion) {
-
-        // TODO: Seperate thread?
-        yield return null;
-
-        float[,] finalNoiseMap = mapGenerator.GetFinalNoiseMap();
-
-        if(fogOfWarMap[x, y] == null) {
-            GameObject newCube = Instantiate(fogOfWarPrefab);
-            newCube.name = "Fog " + x + ", " + y;
-
-            fogOfWarMap[x, y] = newCube.GetComponent<FogOfWar>();
-        }
-
-        FogOfWar fog = fogOfWarMap[x, y];
-
-        float xOffset = 0;
-        float yOffset = 0;
-
-        int startX = (mapX * featuresWidthPerMap) + (x * constants.featuresPerLayoutPerAxis);
-        int tileWidth = constants.featuresPerLayoutPerAxis;
-
-        int startY = (mapY * featuresHeightPerMap) + (y * constants.featuresPerLayoutPerAxis);
-        int tileHeight = constants.featuresPerLayoutPerAxis;
-
-        if(startX != 0) {
-            startX -= 1;
-            tileWidth += 1;
-            xOffset -= extraFeaturePointOffset;
-        }
-
-        if(startY != 0) {
-            startY -= 1;
-            tileHeight += 1;
-            yOffset += extraFeaturePointOffset;
-        }
-
-        if(x != constants.layoutMapWidth - 1 || mapX != constants.mapCountX - 1) {
-            tileWidth += 1;
-            xOffset += extraFeaturePointOffset;
-        }
-
-        if(y != constants.layoutMapHeight - 1 || mapY != constants.mapCountY - 1) {
-            tileHeight += 1;
-            yOffset -= extraFeaturePointOffset;
-        }
-
-        float[,] tileNoiseMap = MapGenerator.RangeSubset(finalNoiseMap, startX, startY, tileWidth, tileHeight);
-        MeshData fogMesh = MeshGenerator.GenerateTerrainMesh(tileNoiseMap);
-
-        fog.meshFilter.mesh = fogMesh.FinalizeMesh();
-        fog.meshRenderer.material.color = fogStarterMaterialColor;
-
-        LayoutCoordinate layoutCoordinate = new LayoutCoordinate(x, y, this);
-        MapCoordinate mapCoordinate = new MapCoordinate(layoutCoordinate);
-        WorldPosition worldPosition = new WorldPosition(mapCoordinate);
-
-        Vector3 cubePosition = worldPosition.vector3;
-
-        fog.transform.SetParent(transform);
-        fog.transform.position = new Vector3(cubePosition.x + xOffset, 1f, cubePosition.z + yOffset);
-        fog.transform.localScale = Vector3.one;
-
-        completion?.Invoke();
-    }
-
-    /*
      * Textures and Overhang Updates
      * */
 
@@ -659,6 +520,8 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         mapMaterial.SetFloatArray("heightHigh", heightHigh);
 
         mapMaterial.SetFloat("waterTextureIndex", texGen.WaterTextureIndex());   // #45
+        mapMaterial.SetFloat("unknownTextureIndex", texGen.UnknownTextureIndex());   // #47
+        PushReveal();
 
         mapMaterial.SetColor("gridLineColor", tileGridLineColor);
         mapMaterial.SetFloat("gridLineWidth", tileGridLineWidth);
@@ -786,7 +649,7 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         int width = constants.layoutMapWidth;
         int height = constants.layoutMapHeight;
 
-        List<KeyValuePair<LayoutCoordinate, TerrainType>> fogInfoList = new List<KeyValuePair<LayoutCoordinate, TerrainType>>();
+        List<KeyValuePair<LayoutCoordinate, TerrainType>> revealedTiles = new List<KeyValuePair<LayoutCoordinate, TerrainType>>();
 
         foreach(KeyValuePair<int, int> index in effectedIndicies) {
             int sampleX = index.Key;
@@ -811,139 +674,156 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
                 TerraformTarget terraformTarget = new TerraformTarget(coordinate, terrainType);
                 terraformTarget.percentage = 1.0f;
 
-                // Do terraform to original terrain type DATA ONLY as indicated by last param
-                // Once the fog has been created and faded in, perform actual mesh and texture terrain updates hidden under fo
+                // Terraform to the original terrain type, data only (the last param): heights are already final (#28), so
+                // nothing visible changes until RevealTiles updates the textures
                 map.TerraformHeightMap(terraformTarget, true);
 
-                fogInfoList.Add(new KeyValuePair<LayoutCoordinate, TerrainType>(coordinate, terrainType));
+                revealedTiles.Add(new KeyValuePair<LayoutCoordinate, TerrainType>(coordinate, terrainType));
             }
         }
 
-        TimeManager timeManager = Script.Get<TimeManager>();
-        GameObject prefab = mapsManager.fogOfWarPrefab;
+        if(revealedTiles.Count == 0) {
+            return;
+        }
 
-        float[,] finalNoiseMap = mapGenerator.GetFinalNoiseMap();
+        // Colliders make the tiles clickable (#39). They're built a few per frame and don't hold up the reveal (#47).
+        int collidersBeingBuilt = 0;
+        isBuildingBoxColliders = true;
+        foreach(KeyValuePair<LayoutCoordinate, TerrainType> tile in revealedTiles) {
+            collidersBeingBuilt++;
+            StartCoroutine(CreateBoxCollidersAtCoordinate(tile.Key, () => {
+                collidersBeingBuilt--;
+                if(collidersBeingBuilt <= 0) {
+                    isBuildingBoxColliders = false;
+                }
+            }));
+        }
 
-        int totalCouroutinesStarted = 0;
-        Action createBoxEnded = () => {
-            totalCouroutinesStarted--;
-
-            if(totalCouroutinesStarted <= 0) {
-                isBuildingBoxColliders = false;
-
-                // Kick off all fog animations
-                StartCoroutine(AnimateIntoFog(fogInfoList, () => {
-
-                    // Update our terrain mesh and textures as a second step from first loop                    
-                    UpdateMapOverhang();   // redraws; refreshes the overhang ring too (#35)
-                    foreach(KeyValuePair<LayoutCoordinate, TerrainType> coordinate in fogInfoList) {
-                        map.UpdateTerrainAtLocation(coordinate.Key, coordinate.Value);
-                        UpdateNeibourOverhangsForCoordinate(coordinate.Key);
-                    }
-
-                    StartCoroutine(DisolveFog(fogInfoList));
-                }));
-            }
-        };
-
+        // Every container receives the same global list, and each works out the front from all of it (not just its own
+        // tiles), so the fronts of neighbouring containers line up into one
+        List<Vector2> allCentres = new List<Vector2>();
         foreach(KeyValuePair<int, int> index in effectedIndicies) {
-            int sampleX = index.Key;
-            int sampleY = index.Value;
-
-            int x = sampleX - (mapX * width);
-            int y = sampleY - (mapY * height);
-
-            if(x < 0 || x >= width || y < 0 || y >= height) {
+            if((statusMap[index.Key, index.Value] & BuildingEffectStatus.Light) != BuildingEffectStatus.Light) {
                 continue;
             }
 
-            if((statusMap[sampleX, sampleY] & BuildingEffectStatus.Light) == BuildingEffectStatus.Light) {
+            MapContainer container = mapsManager.mapContainers.Find(m => m.mapX == index.Key / width && m.mapY == index.Value / height);
+            if(container == null) {
+                continue;
+            }
 
-                int holdX = x;
-                int holdY = y;
+            Vector3 centre = new WorldPosition(new MapCoordinate(new LayoutCoordinate(index.Key % width, index.Value % height, container))).vector3;
+            allCentres.Add(new Vector2(centre.x, centre.z));
+        }
 
-                // Create the fog
-                isBuildingBoxColliders = true;
-                totalCouroutinesStarted++;
-
-                StartCoroutine(CreateFogOfWarAt(x, y, () => {                    
-                    StartCoroutine(CreateBoxCollidersAtCoordinate(new LayoutCoordinate(x, y, this), createBoxEnded));
-                }));
+        // The front spreads from where sight opened (the mined tile, the new tower), else from the middle of what's revealed
+        Vector2 origin = Vector2.zero;
+        if(buildingManager.sightChangeOrigin.HasValue) {
+            Vector3 o = buildingManager.sightChangeOrigin.Value;
+            origin = new Vector2(o.x, o.z);
+        } else {
+            foreach(Vector2 centre in allCentres) {
+                origin += centre / allCentres.Count;
             }
         }
+
+        // It starts where the nearest revealed tile begins and ends past the farthest corner
+        float half = constants.featuresPerLayoutPerAxis * transform.lossyScale.x / 2f;
+        float nearest = float.MaxValue, farthest = 0;
+        foreach(Vector2 centre in allCentres) {
+            Vector2 offset = new Vector2(Mathf.Abs(centre.x - origin.x), Mathf.Abs(centre.y - origin.y));
+            nearest = Mathf.Min(nearest, Vector2.Max(offset - Vector2.one * half, Vector2.zero).magnitude);
+            farthest = Mathf.Max(farthest, (offset + Vector2.one * half).magnitude);
+        }
+
+        StartCoroutine(RevealTiles(revealedTiles, origin, nearest, farthest + revealOvershoot));
     }
 
+    /*
+     * Reveal (#47)
+     * */
 
-    private IEnumerator AnimateIntoFog(List<KeyValuePair<LayoutCoordinate, TerrainType>> infoList, Action competion) {
+    // Noise reach, line and trail in the terrain shader (revealNoiseReach + 4 x revealLineWidth + 2 x revealTrailLength): the
+    // front must travel this far past the farthest corner before the last pixel is revealed and its glow has faded
+    const float revealOvershoot = 45f + 10f + 40f;
 
-        // Fade in
-        float fadePercent = 0;
+    private IEnumerator RevealTiles(List<KeyValuePair<LayoutCoordinate, TerrainType>> tiles, Vector2 origin, float startRadius, float endRadius) {
 
-        while(fadePercent < 1) {
+        // Show them as Unknown first, then swap in the real textures underneath
+        SetRevealRadius(tiles, startRadius, origin);
+
+        // A frame later, so the texture update's own sight recalculation doesn't run inside this notification
+        yield return null;
+
+        UpdateMapOverhang();   // redraws; refreshes the overhang ring too (#35)
+        foreach(KeyValuePair<LayoutCoordinate, TerrainType> tile in tiles) {
+            map.UpdateTerrainAtLocation(tile.Key, tile.Value);
+            UpdateNeibourOverhangsForCoordinate(tile.Key);
+        }
+
+        float progress = 0;
+        while(progress < 1) {
             yield return null;
 
             if(playerBehaviour.gamePaused) {
                 continue;
             }
 
-            // If we are not even displaying this map.. don't bother with the animations
+            // If we are not even displaying this map, don't bother with the animation
             if(!map.gameObject.activeSelf) {
-                fadePercent = 1.0f;
+                progress = 1;
             }
 
-            foreach(KeyValuePair<LayoutCoordinate, TerrainType> coordinate in infoList) {
-                FogOfWar fog = fogOfWarMap[coordinate.Key.x, coordinate.Key.y];
+            progress = Mathf.Min(1, progress + Time.deltaTime / revealDuration);
 
-                Color color = fog.meshRenderer.material.color;
-                color.a = fadePercent;
-
-                fog.meshRenderer.material.color = color;
-            }
-
-            fadePercent += Time.deltaTime * (1.0f / fogOfWarFadeInSeconds);
+            // Constant speed: an ease out did all the visible spreading in the first third (#47)
+            SetRevealRadius(tiles, Mathf.Lerp(startRadius, endRadius, progress), origin);
         }
 
-        // Switch to disolve material
-        foreach(KeyValuePair<LayoutCoordinate, TerrainType> info in infoList) {
-            Material material = fogOfWarMap[info.Key.x, info.Key.y].disolveMaterial;
-            fogOfWarMap[info.Key.x, info.Key.y].meshRenderer.material = material;
-        }
-
-        yield return null;      
-
-        competion?.Invoke();
+        SetRevealRadius(tiles, -1, origin);
     }
 
-    private IEnumerator DisolveFog(List<KeyValuePair<LayoutCoordinate, TerrainType>> coordinateList) {
+    // Sets the front on these tiles, here and on the overhang ring of the neighbouring containers
+    private void SetRevealRadius(List<KeyValuePair<LayoutCoordinate, TerrainType>> tiles, float radius, Vector2 origin) {
+        MapContainer[] containers = { this, neighbours.topMap, neighbours.bottomMap, neighbours.leftMap, neighbours.rightMap,
+            neighbours.topLeftMap, neighbours.topRightMap, neighbours.bottomLeftMap, neighbours.bottomRightMap };
 
-        // Disolve
-        float fadePercent = 0;
-
-        while(fadePercent < 1) {
-            yield return null;
-
-            if(playerBehaviour.gamePaused) {
+        foreach(MapContainer container in containers) {
+            if(container == null) {
                 continue;
             }
 
-            // If we are not even displaying this map.. don't bother with the animations
-            if(!map.gameObject.activeSelf) {
-                fadePercent = 1.0f;
+            bool changed = false;
+            foreach(KeyValuePair<LayoutCoordinate, TerrainType> tile in tiles) {
+                int globalX = mapX * constants.layoutMapWidth + tile.Key.x;
+                int globalY = mapY * constants.layoutMapHeight + tile.Key.y;
+                changed |= container.SetRevealAt(globalX, globalY, radius, origin);
             }
 
-            foreach(KeyValuePair<LayoutCoordinate, TerrainType> coordinate in coordinateList) {
-                fogOfWarMap[coordinate.Key.x, coordinate.Key.y].meshRenderer.material.SetFloat("_Cutoff", fadePercent);
+            if(changed) {
+                container.PushReveal();
             }
+        }
+    }
 
-            fadePercent += Time.deltaTime * (1.0f / fogOfWarFadeOutDuration);
+    // False if the tile isn't in this container or its overhang ring
+    private bool SetRevealAt(int globalX, int globalY, float radius, Vector2 origin) {
+        int x = globalX - mapX * constants.layoutMapWidth;
+        int y = globalY - mapY * constants.layoutMapHeight;
+
+        if(x < -1 || x > constants.layoutMapWidth || y < -1 || y > constants.layoutMapHeight) {
+            return false;
         }
 
-        // Remove Objects
-        foreach(KeyValuePair<LayoutCoordinate, TerrainType> coordinate in coordinateList) {
-            Destroy(fogOfWarMap[coordinate.Key.x, coordinate.Key.y]);
-            fogOfWarMap[coordinate.Key.x, coordinate.Key.y] = null;
+        int index = (y + 1) * (constants.layoutMapWidth + 2) + x + 1;
+        revealRadius[index] = radius;
+        revealOrigin[index] = new Vector4(origin.x, origin.y, 0, 0);
+        return true;
+    }
 
-            yield return null;
-        }
+    private void PushReveal() {
+        Material mapMaterial = meshRenderer.sharedMaterial;
+        mapMaterial.SetFloatArray("revealRadius", revealRadius);
+        mapMaterial.SetVectorArray("revealOrigin", revealOrigin);
     }
 }

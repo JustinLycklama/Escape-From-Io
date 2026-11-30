@@ -320,12 +320,12 @@ public class Narrator : MonoBehaviour, CanSceneChangeDelegate, SceneChangeListen
         gameOverRoutine = StartCoroutine(CheckForNoRobots());
         taskQueueManagerCheckRoutine = StartCoroutine(CheckForTaskQueueManager());
 
-        // Animate camera pan with fog fade
+        // Animate camera pan while the opening reveal spreads (#47)
         animatePercent = 0;
         animationTopline = 1.0f;
 
         while(animatePercent < 1) {
-            animatePercent += Time.deltaTime / (MapContainer.fogOfWarFadeOutDuration + 1);
+            animatePercent += Time.deltaTime / MapContainer.revealDuration;
 
             playerBehaviour.PanCameraToPosition(spawnWorldPosition.vector3, Mathf.Lerp(animationBaseline, animationTopline, animatePercent) * PlayerBehaviour.startZoomPercent, false);   // the intro ends at the default zoom (#44)
             yield return null;

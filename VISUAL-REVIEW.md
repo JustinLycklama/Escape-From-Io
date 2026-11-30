@@ -9,6 +9,7 @@ How to capture the same views of the same map before and after a visual change, 
 | `set-seed.cs` | Editor, out of play mode | Fixes the map seed for every play session (stored in EditorPrefs, read by `MapGenerator.Awake`). Edit `SEED`; 0 clears it. The console logs `using review seed N` while it's set. |
 | `capture-views.cs` | Play mode, after `Narrator.gameInitialized` | Renders 10 fixed views (no HUD) to `Screenshots/review/seed-<N>/`, each plain and with tile grid lines (`-grid`). |
 | `click-check.cs` | Play mode, camera framed | Compares the tile the game selects on click with the tile visible under the cursor, over a grid of screen points. Writes an annotated image: red = wrong tile, cyan = nothing picked. |
+| `reveal-sequence.cs` | Play mode, fresh session | Mines the nearest mountain that opens sight onto unexplored tiles, then renders a frame every 0.1 s for 3.6 s to `Screenshots/review/reveal-<N>/` with a `timeline.txt` of the reveal front. Mutates the map; on seed 1001 it mines (12,11) and reveals (13,11) and (13,12). |
 
 **Reference seeds:** 1001, 2002 and 3003. Views are placed relative to the spawn tile, so they stay the same across runs and across code
 changes that don't alter generation:
@@ -109,3 +110,16 @@ Judged on all three seeds, with and without grid lines.
 - **#46 post-processing (2026-11-29):** Post Processing v2 with ambient occlusion (MSVO 0.6), mild colour grading and a little bloom.
   A/B in one session (off / AO / grading / all): AO grounds cliff bases and robots, grading adds a little contrast, and bloom only
   touches the water sheen. Cost about +0.6–0.8 ms median at 1080p. The post-#46 captures are the current reference set.
+
+## After #37: the reveal transition (#47)
+
+- **Findings (2026-11-30, seed 1001, `reveal-sequence.cs`):** after mining, nothing visible happened for ~1 s (a black fog faded in
+  over already-black tiles, gated on collider building), then the new terrain poked through the fog mesh in polygonal shards (the fog
+  used the old uniform sample spacing, the terrain is tile-aligned since #35), the fog covered a strip of the mined tile, the dissolve
+  edge was invisible, and every revealed tile left its fog GameObject behind (`Destroy` on the component). Heights don't change on a
+  reveal (#28), so only the texture needs to.
+- **Change:** no fog mesh. The terrain shader shows a revealing tile as Unknown until a noisy front passes, with a cyan line on the
+  front. It spreads from where sight opened (the mined tile, the new building) at constant speed over 3 s, starts the moment sight
+  opens, and holds while paused. The opening reveal uses the same path and spreads out from the ship.
+- **Checked:** mining reveal and opening reveal filmed frame by frame; one front across container seams (each container used to time
+  its own, which split the opening into two fronts); pause holds the radius; revealed tiles get colliders; no fog objects remain.

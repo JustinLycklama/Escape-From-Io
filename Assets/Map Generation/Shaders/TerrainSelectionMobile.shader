@@ -7,6 +7,10 @@
 //
 // #38 tile ownership: the point's own tile always shows its texture (no height mask on it), neighbours only fade in within a
 // narrow band at the boundary, and selection / action tints apply to the owning tile only.
+//
+// #47 reveal: a tile being revealed (Unknown -> its real type) shows the Unknown look until a noisy front, spreading from where
+// sight opened (the mined gap, a new tower), passes over it. A cyan line marks the front. No separate fog mesh: heights are
+// already final before a reveal (#28), so only the texture changes.
 
 Shader "Custom/TerrainSelectionMobile" {
 	Properties{
@@ -69,6 +73,20 @@ Shader "Custom/TerrainSelectionMobile" {
 		static const float waterGloss = 0.8;         // highlight strength
 		static const float rippleSpeed = 6.0;        // world units per second each ripple layer scrolls
 		static const float rippleStrength = 1.0;     // how much of the scrolled ripple replaces the still bump
+
+		// Reveal (#47), per tile of the 7x7 layout (with overhang), set by MapContainer while a reveal animates.
+		// revealRadius < 0: not revealing, draw the tile's texture as is. Otherwise the front's distance (world units) from
+		// revealOrigin.xy (world x, z): points nearer than it (plus noise) show the real texture, farther ones the Unknown look.
+		float revealRadius[7*7];
+		float4 revealOrigin[7*7];
+		float unknownTextureIndex;
+		static const float revealNoiseReach = 45.0;     // world units the noise pushes the front back (a tile is ~100)
+		static const float revealSoftness = 4.0;        // world units the texture takes to fade in behind the front
+		static const float revealLineWidth = 2.5;       // world units, falloff of the line on either side of the front
+		static const float revealTrailLength = 20.0;    // world units of faint glow left behind the front
+		static const float3 revealLineColour = float3(0.1, 1.4, 2.0);   // HDR cyan: above the bloom threshold (#46)
+		static const float revealTrailStrength = 0.05;
+		static const float revealGlowSpill = 0.08;      // tile units the glow fades over past a revealing tile's edge
 
 		struct Input
 		{
@@ -151,6 +169,25 @@ Shader "Custom/TerrainSelectionMobile" {
 			return length(outside);
 		}
 
+		// Value noise for the reveal front (#47): world-space, so it's continuous across tiles and containers
+		float hash21(float2 p) {
+			p = frac(p * float2(123.34, 456.21));
+			p += dot(p, p + 45.32);
+			return frac(p.x * p.y);
+		}
+
+		float valueNoise(float2 p) {
+			float2 i = floor(p);
+			float2 f = frac(p);
+			float2 u = f * f * (3 - 2 * f);
+			return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + 1), u.x), u.y);
+		}
+
+		// 0..1: two octaves, large lobes with a ragged edge
+		float frontNoise(float2 xz) {
+			return valueNoise(xz / 55.0) * 0.7 + valueNoise(xz / 14.0) * 0.3;
+		}
+
 		/* Surf */
 
 		void surf(Input IN, inout SurfaceOutput o) {
@@ -177,6 +214,9 @@ Shader "Custom/TerrainSelectionMobile" {
 			// Pass 1: weights for the 3x3 neighbourhood
 			float weights[9];
 			int indices[9];
+			int layoutIndices[9];
+			float glowCloseness = 0;
+			int glowIndex = -1;
 			float totalWeight = 0;
 
 			[unroll]
@@ -207,6 +247,17 @@ Shader "Custom/TerrainSelectionMobile" {
 
 				weights[i] = weight;
 				indices[i] = textureIndex;
+				layoutIndices[i] = inMap ? layoutIndex : -1;
+
+				// Reveal glow (#47): the nearest revealing tile around this point, faded with distance so the line spills a little
+				// past a revealing tile into the tiles that stay unexplored instead of stopping flat at their edge
+				if (inMap && revealRadius[layoutIndex] >= 0) {
+					float closeness = exp(-distanceToTile(p, tile) / revealGlowSpill);
+					if (closeness > glowCloseness) {
+						glowCloseness = closeness;
+						glowIndex = layoutIndex;
+					}
+				}
 				totalWeight += weight;
 			}
 
@@ -215,6 +266,7 @@ Shader "Custom/TerrainSelectionMobile" {
 			float3 normal = 0;
 			float usedWeight = 0;
 			float waterWeight = 0;
+			float noise = -1;   // the front noise, computed once, only if some tile here is revealing
 
 			[unroll]
 			for (int j = 0; j < 9; j++) {
@@ -239,6 +291,22 @@ Shader "Custom/TerrainSelectionMobile" {
 						waterWeight += weight;
 					}
 
+					// Reveal (#47): ahead of the front the tile still looks Unknown. Per blended tile, so a revealing tile's
+					// neighbour band follows the same front.
+					float radius = revealRadius[layoutIndices[j]];
+					if (radius >= 0) {
+						if (noise < 0) {
+							noise = frontNoise(IN.worldPos.xz);
+						}
+						float ahead = radius - (distance(IN.worldPos.xz, revealOrigin[layoutIndices[j]].xy) + noise * revealNoiseReach);
+						float shown = smoothstep(0, revealSoftness, ahead);
+						if (shown < 1) {
+							int unknownIndex = (int)unknownTextureIndex;
+							float3 unknownColour = triplanar(IN.worldPos, dpdx, dpdy, indexScale[unknownIndex], blendAxes, unknownIndex);
+							colour = lerp(unknownColour, colour, shown);
+						}
+					}
+
 					albedo += colour * weight;
 					normal += bump * weight;
 					usedWeight += weight;
@@ -247,6 +315,16 @@ Shader "Custom/TerrainSelectionMobile" {
 
 			usedWeight = max(usedWeight, 1e-5);
 			o.Albedo = albedo / usedWeight;
+			o.Emission = 0;
+			if (glowIndex >= 0) {
+				if (noise < 0) {
+					noise = frontNoise(IN.worldPos.xz);
+				}
+				float ahead = revealRadius[glowIndex] - (distance(IN.worldPos.xz, revealOrigin[glowIndex].xy) + noise * revealNoiseReach);
+				float frontLine = exp(-abs(ahead) / revealLineWidth);
+				float trail = ahead > 0 ? exp(-ahead / revealTrailLength) * revealTrailStrength : 0;
+				o.Emission = revealLineColour * (frontLine + trail) * glowCloseness;
+			}
 
 			// Water highlight (#45): BlinnPhong with Gloss 0 is Lambert, so land is unchanged
 			float water = waterWeight / usedWeight;

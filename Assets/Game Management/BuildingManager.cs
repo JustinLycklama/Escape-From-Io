@@ -188,7 +188,7 @@ public class BuildingManager : MonoBehaviour {
 
         buildingsEffectingStatusMapMap[startX + layoutCoordinate.x, startY + layoutCoordinate.y] = building;
 
-        RecalcluateSightStatuses();
+        RecalcluateSightStatuses(new WorldPosition(new MapCoordinate(layoutCoordinate)).vector3);   // the reveal spreads from the building (#47)
     }
 
     public BuildingEffectStatus StatusAtLocation(LayoutCoordinate layoutCoordinate) {
@@ -208,7 +208,11 @@ public class BuildingManager : MonoBehaviour {
         return statusMap[x, y];
     }
 
-    public void RecalcluateSightStatuses() {
+    // Where sight last opened up (a mined tile, a new tower), for the reveal animation to spread from (#47). Only set while
+    // RecalcluateSightStatuses notifies its delegates; null means unknown, and the reveal spreads from the revealed tiles' centre.
+    public Vector3? sightChangeOrigin { get; private set; }
+
+    public void RecalcluateSightStatuses(Vector3? origin = null) {
         Constants constants = Script.Get<Constants>();
 
         MapsManager mapsManager = Script.Get<MapsManager>();
@@ -297,7 +301,9 @@ public class BuildingManager : MonoBehaviour {
         artifactRemover.RemoveIslands();
         artifactRemover.RemoveLayerOfIsolatedTiles();
 
+        sightChangeOrigin = origin;
         NotifyStatusEffectUpdate(effectedIndicies);
+        sightChangeOrigin = null;
     }
 
     // x and y should be anyPoint, x2 and y2 should be LightPoint
