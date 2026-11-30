@@ -65,3 +65,6 @@ Judged on all three seeds, with and without grid lines.
   (`blendFalloff` 0.07 → 0.03), and selection and action tints apply to the owning tile only. Compared on all three seeds
   (`04`, `05`, `08`, `09`): the tint stays inside its tile, mountain slopes show rock to their foot, and ground textures no longer bleed
   into each other. The pale water rim (F5) is mostly gone as a side effect.
+- **#39 surface picking (2026-11-29):** clicks pick the tile from the real surface (`MapsManager.TileUnderRay`), gated by
+  `MapContainer.HasCollidersAt`. `click-check.cs` on seed 1001 at zoom 0.5 / 0.25 / 0.12: wrong picks 4.6 / 5.3 / 4.8% → 0.2 / 0.2 / 0.1%,
+  all within a pixel of a tile boundary or silhouette. About 0.1 ms per click. `click-check.cs` now reports both the game pick and the old box pick.

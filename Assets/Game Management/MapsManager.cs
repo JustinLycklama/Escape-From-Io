@@ -266,6 +266,58 @@ public class MapsManager : MonoBehaviour {
         return new MapCoordinate(x, y, map);
     }
 
+    // The tile whose visible surface a ray meets first (#39), or null if it misses the map. The per-tile box colliders use an
+    // averaged height, so on slopes they picked the tile in front of or behind the one under the cursor. This marches the ray
+    // through the terrain's height range against the real surface (MapGenerator.GetHeightAt, which matches the mesh) and
+    // refines the crossing by bisection. Doesn't check whether the tile is revealed: see MapContainer.HasCollidersAt.
+    public LayoutCoordinate? TileUnderRay(Ray ray) {
+        if(mapContainers.Count == 0 || ray.direction.y >= 0) {
+            return null;
+        }
+
+        MapGenerator mapGenerator = Script.Get<MapGenerator>();
+        Transform containerTransform = mapContainers[0].transform;
+        float bottom = containerTransform.position.y;
+        float top = bottom + containerTransform.lossyScale.y;   // heights are normalized 0..1 in mesh space
+
+        // Height of the point above the surface; positive (keep marching) off the map
+        float AboveSurface(Vector3 point) {
+            Vector3 local = transform.InverseTransformPoint(point);
+            if(MapContainerForPoint(new Vector2(local.x, local.z)) == null) {
+                return 1;
+            }
+
+            MapCoordinate coordinate = MapCoordinateFromWorld(new WorldPosition(point));
+            return point.y - (bottom + mapGenerator.GetHeightAt(coordinate) * containerTransform.lossyScale.y);
+        }
+
+        const float step = 2f;   // world units; a height sample is 10 apart
+        float start = Mathf.Max(0, (top - ray.origin.y) / ray.direction.y);
+        float end = (bottom - ray.origin.y) / ray.direction.y;
+
+        for(float distance = start; distance <= end + step; distance += step) {
+            if(AboveSurface(ray.GetPoint(distance)) > 0) {
+                continue;
+            }
+
+            float above = Mathf.Max(start, distance - step), below = distance;
+            for(int i = 0; i < 10; i++) {
+                float middle = (above + below) / 2f;
+                if(AboveSurface(ray.GetPoint(middle)) > 0) { above = middle; } else { below = middle; }
+            }
+
+            Vector3 hit = ray.GetPoint(below);
+            Vector3 local = transform.InverseTransformPoint(hit);
+            if(MapContainerForPoint(new Vector2(local.x, local.z)) == null) {
+                return null;
+            }
+
+            return new LayoutCoordinate(MapCoordinateFromWorld(new WorldPosition(hit)));
+        }
+
+        return null;
+    }
+
     // Vector2 Point is in MapsManager Space, i.e the CONTAINER for all Map Objects, right before World Space
     private MapContainer MapContainerForPoint(Vector2 point) {
         Constants constants = Tag.Narrator.GetGameObject().GetComponent<Constants>();

@@ -328,32 +328,26 @@ public class PlayerBehaviour : MonoBehaviour {
         RaycastHit hit;
 
         lastRay = ray;
+        SelectionManager selectionManager = Script.Get<SelectionManager>();
+
+        // Select the tile whose visible surface is under the cursor (#39), if it's revealed. Picking by the box collider the
+        // ray hit selected a neighbouring tile on slopes, because the boxes use an averaged height.
+        LayoutCoordinate? tile = Script.Get<MapsManager>().TileUnderRay(ray);
+        if(tile.HasValue && tile.Value.mapContainer.HasCollidersAt(tile.Value)) {
+            selectionManager.SelectTerrain(tile.Value);
+            return;
+        }
 
         if(Physics.Raycast(ray, out hit, Mathf.Infinity, terrainLayer)) {
             lastHit = hit;
 
-            GameObject objectHit = hit.transform.gameObject;
-            SelectionManager selectionManager = Script.Get<SelectionManager>();
-
-            // Select a Terrain Selection
-            if(objectHit.GetComponent<MapContainer>() != null) {
-                BoxCollider boxCollider = hit.collider as BoxCollider;
-
-                Vector3 worldPosition = boxCollider.transform.TransformPoint(boxCollider.center);
-
-                MapCoordinate selectedCoordinate = MapCoordinate.FromWorldPosition(new WorldPosition(worldPosition));
-                LayoutCoordinate coordinate = new LayoutCoordinate(selectedCoordinate);
-
-                selectionManager.SelectTerrain(coordinate);
-            }
-
             //// Select a unit
 
-            // Deselect everything
-            else {
+            // Deselect everything when something other than terrain was clicked
+            if(hit.transform.GetComponent<MapContainer>() == null) {
                 selectionManager.RemoveSelection();
             }
-        }        
+        }
     }
 
     /*

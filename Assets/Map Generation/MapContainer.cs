@@ -308,6 +308,16 @@ public class MapContainer : MonoBehaviour, SelectionManagerDelegate, StatusEffec
         }       
     }
     
+    // True once a tile is revealed and has its colliders: that's what makes a tile clickable (#39)
+    public bool HasCollidersAt(LayoutCoordinate layoutCoordinate) {
+        if(boxColliderArray == null) {
+            return false;
+        }
+
+        int y = (map.mapHeight / map.featuresPerLayoutPerAxis) - 1 - layoutCoordinate.y;
+        return boxColliderArray[layoutCoordinate.x, y] != null;
+    }
+
     public void ResizeBoxColliderAt(LayoutCoordinate layoutCoordinate) {
 
         if (boxColliderArray == null) {

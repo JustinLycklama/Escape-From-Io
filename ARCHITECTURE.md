@@ -217,6 +217,10 @@ between 0.2 and 4 per minute. `evolution` ramps 0→1 over 25 minutes and scales
 - `PlayerBehaviour`: camera and hotkeys on the **Input System** (#8). The project uses input handling "Both", because vendor scripts still call legacy `Input`;
   first-party code uses only the Input System. Controls: WASD/arrows pan, middle-drag pans (grab the ground), the wheel zooms, left-click selects,
   Space pauses, Q/E/Escape are hotkeys (Escape also works in the tutorial). Camera motion uses unscaled time.
+  **Left-click picks the tile whose visible surface is under the cursor** (#39): `MapsManager.TileUnderRay` marches the ray against
+  `MapGenerator.GetHeightAt` (the same surface as the mesh). A tile is clickable only once it has its box colliders
+  (`MapContainer.HasCollidersAt`), so unexplored tiles stay unclickable by design. The box colliders use averaged heights and
+  picked the wrong tile on about 5% of slope clicks, so they no longer decide which tile was clicked.
   Hotkey registrations keep `KeyCode` and are mapped to Input System keys. `PanControlsPanel` only shows the WASD hint during the tutorial.
   UI uses `InputSystemUIInputModule`. `Assets/InputSystem.inputsettings.asset` routes all input to the Game view in Play Mode (editor-only), for CLI testing.
 - `SelectionManager`: selects terrain or a `Selectable` (unit or building) and drives the detail panels and available `UserAction`s.
